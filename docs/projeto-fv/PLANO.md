@@ -1,0 +1,282 @@
+# Módulo "Projeto Fotovoltaico": plano (Fase 0)
+
+> Status: **aguardando aprovação**. Nenhum código do módulo foi escrito.
+> Branch de trabalho: `claude/awesome-ride-3c0qbq`.
+
+---
+
+## 1. O que encontrei no repositório
+
+| Item | Situação atual |
+|---|---|
+| Linguagem / framework | TypeScript, **Next.js 15** (App Router, Server Actions, Route Handlers), React 19, Tailwind, react-hook-form + Zod |
+| Banco | **Supabase** (Postgres + Auth + Storage). Migrations SQL numeradas em `supabase/migrations/` (0001 a 0008), aplicadas à mão no SQL Editor |
+| Hospedagem / deploy | **Vercel**. O repositório **já roda Python 3.12** na Vercel: `api/gerar-proposta-pdf.py` é uma Vercel Python Function que desenha o PDF da proposta com `reportlab`, e as dependências vêm do `requirements.txt` da raiz |
+| Autenticação | Supabase Auth com e-mail e senha. `middleware.ts` protege `/painel/**` e `/api/{orcamentos,propostas,clientes}/**`. Tabela `profiles` com `ativo` e `is_admin` |
+| Permissões (RLS) | Ferramenta de uma equipe só: qualquer usuário com `profiles.ativo = true` lê e escreve tudo (`is_usuario_ativo()`). Ações sensíveis (credenciais de IA) exigem `is_admin_ativo()` |
+| Gerador de propostas | Assistente de 9 etapas em `app/painel/propostas/nova` → `proposals` (+ `technical_data` jsonb) → `POST /api/propostas/[id]/gerar-pdf` (Node) normaliza os dados e chama a função Python com um segredo compartilhado (`PROPOSAL_PDF_INTERNAL_SECRET`) → o PDF volta em base64 → vai para o bucket privado `propostas-geradas/{id}/v{n}.pdf` → é registrado em `proposal_versions` (com snapshot, sha256 e versão do template) → download por URL assinada |
+| IA | "AI Manager" em `lib/ai/`: adaptadores por provedor (hoje só Gemini), fallback, credenciais cifradas (AES-256-GCM) cadastradas na tela *Configurações → Inteligência Artificial*, log em `ai_events` e cache de extração por hash do arquivo |
+| Testes | Vitest (TS) e pytest (gerador Python) |
+| Útil para o módulo | Polígono de MT em `scripts/mt.json` (para validar coordenadas), `lib/domain/numeracao.ts` (códigos sequenciais), `ConfirmDialog`, `Field`, `Toast` e `AdminShell` (menu lateral) |
+
+### Dá para criar o projeto a partir de uma proposta aprovada?
+
+**Em parte, sim.** O que a proposta já guarda:
+
+- **Cliente** (`clients`): nome, CPF/CNPJ, e-mail, telefone, endereço, número, bairro, cidade, CEP, UC e tipo de ligação. Isso **pré-preenche toda a parte de cliente e UC**.
+- **Equipamentos** (`technical_data.equipamentos`): apenas **texto livre** (descrição, fabricante, quantidade, potência unitária), sem vínculo com um cadastro técnico.
+
+Na prática, o sistema traz o cliente e as quantidades e **sugere** o módulo e o inversor do cadastro cujo nome bate com a proposta. O usuário confirma a escolha e define as strings, porque a proposta não diz como os módulos são divididos por MPPT. A proposta usa o status `accepted` ("aceita") como "aprovada".
+
+---
+
+## 2. Arquitetura escolhida
+
+**Variante da opção B, no padrão que o repositório já usa:** o motor de cálculo e o gerador da prancha em **Python** (reportlab + pyproj), publicados como **Vercel Python Functions na mesma implantação** do painel. Não haverá um serviço separado.
+
+Motivos:
+
+1. A hospedagem atual já executa Python em produção para o PDF da proposta. É o mesmo mecanismo, sem custo nem infraestrutura nova.
+2. O fluxo "Node guarda os dados, Python só calcula ou desenha" já está testado: segredo compartilhado, PDF em base64, upload para bucket privado e versões com hash. Vou repetir esse fluxo.
+3. Um FastAPI separado exigiria outra hospedagem, outro deploy e outro monitoramento, sem ganho para um sistema com um usuário.
+
+```
+app/painel/projetos/**             telas (Next.js)
+app/painel/equipamentos/**         cadastro de módulos e inversores
+app/api/projetos-fv/[id]/...       rotas Node: verificar, gerar PDF, croqui, download
+lib/projetoFv/                     contrato Zod, montagem do payload e chamada ao Python
+api/projeto-fv-calcular.py         POST → cálculos + verificações (JSON)
+api/projeto-fv-gerar-pdf.py        POST → cálculos + prancha (PDF base64)
+api/_projeto_fv/                   pacote Python (sem acesso ao banco nem à rede)
+  contrato.py                      modelos pydantic da entrada (espelho do Zod)
+  calculo/                         motor da seção 5 (funções puras)
+  prancha/base.py                  primitivas e símbolos (do código de referência)
+  prancha/layout.py                motor de layout dinâmico (faixas, compactação, 2 folhas)
+  prancha/secoes/*.py              multifilar, unifilar, legenda, notas, padrão,
+                                   croqui, arranjo, quadro, carimbo
+  croqui/utm.py                    UTM SIRGAS 2000 (EPSG 31980/81/82) → lat/long
+  assets/fonts/                    DejaVu Sans Condensed (TTF embutida)
+  tests/                           pytest: casos 7.2 e 7.3, sobreposição, regressão
+```
+
+Decisões de arquitetura:
+
+- **O Python fica "puro":** recebe JSON e devolve JSON ou PDF. Não acessa o Supabase nem a internet. A consulta ao OpenStreetMap (Overpass) e a imagem de satélite são feitas pelo Node, guardadas em cache e enviadas prontas ao Python. Assim o PDF é determinístico e os testes rodam sem rede.
+- **Uma única fonte de cálculo:** a tela de verificações e o quadro da prancha usam o mesmo endpoint `/calcular`, então os números na tela e no PDF nunca divergem. Custo: cada verificação leva cerca de 1 a 2 s quando a função está "fria". A tela verifica ao clicar em "Verificar" e ao abrir a etapa, não a cada tecla.
+- **Contrato duplicado com teste:** o Zod (TS) e o pydantic (Python) descrevem a mesma entrada, e os dois validam os mesmos arquivos de fixture nos testes. Assim, se um lado mudar e o outro não, o teste quebra.
+- **Snapshot por revisão:** cada PDF guarda a entrada completa, **incluindo uma cópia dos dados técnicos dos equipamentos** naquele momento. Se o cadastro de um equipamento mudar depois, as revisões antigas continuam reproduzíveis.
+- **Desenvolvimento local:** `next dev` não executa as funções Python. Vou adicionar um pequeno servidor local (`npm run dev:python`) e uma variável `PROJETO_FV_PY_URL` usada só em desenvolvimento.
+- **Novas dependências Python:** `pyproj` e `pydantic`. O `requirements.txt` é compartilhado pelas funções Python, então a função da proposta também passa a carregá-las. Isso não muda o comportamento dela, só o tamanho do pacote. Vou rodar os testes da proposta para confirmar.
+
+---
+
+## 3. Modelo de dados (migration `0009_projeto_fv.sql`)
+
+O padrão segue o resto do painel: RLS por `is_usuario_ativo()`, `created_by`, `created_at`/`updated_at` e buckets privados.
+
+### `pv_modulos`: cadastro de módulos
+
+| Campo | Tipo | Obs. |
+|---|---|---|
+| `fabricante`, `modelo` | text | `unique (fabricante, modelo)` |
+| `pmax_w`, `voc_v`, `vmp_v`, `isc_a`, `imp_a` | numeric | |
+| `coef_voc_pct_c`, `coef_isc_pct_c`, `coef_pmax_pct_c` | numeric | %/°C, como no datasheet (ex.: −0,25) |
+| `tensao_max_sistema_v`, `fusivel_max_a` | numeric | |
+| `comprimento_mm`, `largura_mm`, `espessura_mm`, `peso_kg` | numeric | |
+| `inmetro_codigo` | text null | |
+| `energisa_fabricante`, `energisa_modelo` | text null | ex.: "250 - DAH", "2290 - DHN-66Z16-DG610W" |
+| `fonte_tipo` | text | `datasheet` · `plaqueta` · `manual_fabricante` · `site` |
+| `fonte_descricao` | text | ex.: "datasheet publicado no site, rev. 2024" |
+| `fonte_arquivo_path`, `fonte_sha256` | text null | arquivo no bucket `equipamentos-fontes` (o hash evita reprocessar na Fase 6) |
+| `pendencias` | text[] | campos ainda não confirmados (ver pergunta Q5) |
+| `ativo` | bool | desativar em vez de apagar (projetos antigos referenciam) |
+
+### `pv_inversores`: cadastro de inversores
+
+| Campo | Tipo | Obs. |
+|---|---|---|
+| `fabricante`, `modelo` | text | único |
+| `potencia_ca_w`, `potencia_cc_max_w` | numeric | |
+| `relacao_cc_ca_max` | numeric null | limite declarado pelo fabricante, se houver (ver Q4) |
+| `tensao_cc_max_v`, `mppt_min_v`, `mppt_max_v`, `tensao_partida_v` | numeric | |
+| `mppts` | jsonb | `[{ "strings": 1, "imax_a": 13.5, "isc_max_a": 16.9 }, …]`, um item por MPPT (cobre 13,5/27 A) |
+| `conexao_ca` | text | `mono_fn` · `mono_ff` · `trifasico` |
+| `tensao_ca_v`, `corrente_ca_max_a` | numeric | |
+| `protecoes` | jsonb | `{ dps_cc, dps_ca, seccionadora_cc, afci, anti_ilhamento }` (booleans) |
+| `inmetro_certificado`, `inmetro_registro` | bool / text | |
+| `energisa_fabricante`, `energisa_modelo`, `fonte_*`, `pendencias`, `ativo` | | como em módulos |
+
+### `pv_projetos`: o projeto
+
+| Campo | Tipo | Obs. |
+|---|---|---|
+| `codigo` | text unique | ex.: `PFV-2026-0001` (reaproveita `lib/domain/numeracao.ts`) |
+| `client_id` | uuid → `clients` | |
+| `proposal_id` | uuid null → `proposals` | quando criado a partir de uma proposta |
+| `tipo` | text | `novo` · `ampliacao` |
+| `status` | text | `rascunho` · `emitido` (tem ao menos uma revisão emitida) · `arquivado` |
+| `dados` | jsonb | **toda a entrada do formulário**, validada pelo Zod (versão do schema em `dados.versao`): UC, localização, padrão, ampliação, inversores → MPPTs → strings, proteções e cabos (sugerido × editado), cargas, beneficiárias, premissas, opções de croqui |
+| `ultima_verificacao` | jsonb null | último resultado do `/calcular` (para a lista mostrar "2 erros") |
+
+Uso jsonb para a parte aninhada (inversores → MPPTs → strings), como a proposta já faz com `technical_data`. Com tabelas relacionais seriam cinco tabelas e cinco formulários para salvar um projeto, sem ganho para consultas. Os equipamentos são referenciados por `id` dentro do JSON.
+
+### `pv_projeto_revisoes`: cada PDF gerado
+
+| Campo | Tipo | Obs. |
+|---|---|---|
+| `projeto_id`, `revisao` | uuid, int | `unique (projeto_id, revisao)`; `revisao` 0 = "R00" |
+| `entrada` | jsonb | snapshot completo (dados + cópia dos equipamentos) |
+| `resultado_calculo`, `alertas` | jsonb | |
+| `confirmado_com_erros` | bool | o usuário clicou em "gerar mesmo assim" |
+| `pdf_path`, `pdf_sha256`, `pdf_tamanho_bytes`, `folhas` | | bucket `projetos-fv/{projeto}/R00.pdf` |
+| `nome_arquivo` | text | `PROJETO_UFV_<TITULAR>_UC<numero>.pdf` |
+| `gerador_versao` | text | versão do gerador Python |
+| `gerado_por`, `gerado_em` | | |
+
+### `pv_mapa_cache`: cache do OpenStreetMap
+
+| Campo | Obs. |
+|---|---|
+| `chave` | lat/long arredondados (5 casas) + raio |
+| `vias` | jsonb já simplificado (geometria reduzida, só nome/classe/pontos) |
+| `consultado_em` | uma consulta por projeto; só refaz se o usuário pedir |
+
+### Storage (privado, URL assinada)
+
+- `projetos-fv`: PDFs gerados e imagens de croqui enviadas pelo usuário.
+- `equipamentos-fontes`: datasheets (PDF) e fotos de plaqueta (PNG/JPG).
+
+### Fase 6 (só quando chegar lá)
+
+- `ai_events`: liberar `provider = 'anthropic'`, novas operações (`extrair_datasheet`, `extrair_formulario_energisa`) e colunas `tokens_entrada` e `tokens_saida`.
+
+---
+
+## 4. Telas e fluxo do usuário
+
+Haverá dois itens novos no menu lateral: **Projetos FV** e **Equipamentos**.
+
+### Equipamentos (`/painel/equipamentos`)
+
+- Lista com abas **Módulos | Inversores**, busca e selo "completo" ou "com pendências".
+- Formulário com todos os campos da seção 4.1, anexo da fonte (datasheet ou foto) e, no inversor, uma tabela de MPPTs (adicionar ou remover linha).
+- Campos sem valor ficam destacados. Um equipamento com pendência em campo usado no cálculo **não pode ser escolhido** num projeto até ser completado.
+
+### Projetos (`/painel/projetos`)
+
+1. **Novo projeto**: três opções: *em branco*, *a partir de proposta aceita* (pré-preenche o cliente e sugere equipamentos) e, na Fase 6, *importar de PDF*.
+2. **Editor do projeto** (`/painel/projetos/[id]`), em etapas com salvamento automático no banco:
+   1. **Cliente e UC**: escolhe ou cadastra o cliente (reaproveita o cadastro existente), UC, classe e contatos.
+   2. **Localização**: UTM E/N + fuso (20/21/22). Mostra lat/long e alerta se o ponto cair fora de MT ou longe do município.
+   3. **Padrão de entrada**: ligação, tensão, disjuntor geral, ramal, poste/mureta, aterramento e potência disponibilizada.
+   4. **Tipo de projeto**: novo ou ampliação (nº do projeto anterior).
+   5. **Geração**: cartões por inversor (existente/novo, fases) → MPPTs → strings (módulo + nº em série). Mostra potência CC e CA ao vivo.
+   6. **Proteções e cabos**: para cada inversor, mostra o valor **sugerido** ao lado do **valor usado**, com o botão "usar sugerido" e as distâncias opcionais.
+   7. **Demais dados**: cargas, demanda, UCs beneficiárias com %, data.
+   8. **Verificações**: tabela OK / ATENÇÃO / ERRO com as mensagens da seção 5.
+   9. **Croqui**: prévia em mapa interativo (Leaflet), marcador arrastável (atualiza a UTM e pede confirmação), zoom/raio, alternar entre desenho e satélite (se houver chave) e enviar imagem própria.
+   10. **Gerar prancha**: escolher entre prévia e revisão (ver Q2). Se houver ERRO, aparece a confirmação "gerar mesmo assim". Histórico de revisões com download.
+
+---
+
+## 5. Motor de cálculo: como cada regra será implementada
+
+As fórmulas, as premissas e a tabela de verificações da seção 5 serão implementadas **exatamente como estão no pedido**. As premissas ficam editáveis por projeto, com os padrões da seção 5. Conferi manualmente os números esperados:
+
+| Caso | Calculado | Esperado |
+|---|---|---|
+| Jinko 9 em série | Voc 0 °C 405,26 · Vmp 70 °C 279,96 · Vmp 0 °C 335,17 | 405,3 · 280,0 · 335,2 ✓ |
+| DAH 610 × 11 | 563,34 · 399,29 · 478,02 | 563,3 · 399,3 · 478,0 ✓ |
+| DAH 585 × 10 | 548,25 · 388,72 · 465,38; Tlim −1,36 °C | 548,3 · 388,7 · 465,4; −1,4 °C ✓ |
+| Rosilene | 8,46 + 13,42 = 21,88 kWp; 38,3 + 46,0 = 84,3 A | ✓ |
+| José Carlos | 35,10 kWp; 31,8 × 2 + 45,5 = 109,1 A | ✓ |
+| Lmáx CC 6 mm² (1 %) | 45,5 m (com Vmp a 25 °C e Imp) | 45 m ✓ |
+| Lmáx CA 10 mm² (2 %, 45,5 A, 220 V) | 22,4 m | 22 m ✓ |
+
+Interpretações que adotei para bater com os resultados esperados (se discordar de alguma, me avise):
+
+- **Lmáx CC** usa a Vmp da string a 25 °C. Com a Vmp a 70 °C, daria 40 m em vez de 45 m.
+- **Lmáx CA** usa a corrente máxima de saída do inversor, não o In do disjuntor. Com 50 A daria 20 m em vez de 22 m.
+- **Comprimento máximo arredondado para baixo** (45,5 → 45 m; 22,4 → 22 m), a favor da segurança.
+- **Corrente CA por par de fases:** os inversores são agrupados pelas fases em que se conectam, e cada grupo é comparado com o disjuntor geral.
+- **Iz do cabo:** usa a tabela da seção 5 (B1, 2 condutores carregados). Para trifásico, ver a pergunta Q8.
+
+Cada verificação devolve `{ codigo, status, mensagem, valores }`. A tela e o quadro da prancha usam a mesma lista.
+
+---
+
+## 6. Gerador da prancha
+
+- **Primitivas e símbolos:** reaproveito `base.py` quase como está, com fontes TTF do próprio pacote (DejaVu Sans Condensed, licença livre) em vez de `/usr/share/fonts`, que não existe na Vercel.
+- **Motor de layout:** as seções do código de referência têm coordenadas fixas. No gerador, cada seção recebe a sua **área da folha** (o mapa do cabeçalho de `main.py`) e calcula as próprias posições. No multifilar, a altura de cada faixa de inversor vem do maior nº de módulos por string. Quando não couber, nesta ordem: reduzir o passo, depois desenhar a string resumida ("M1, M2, ⋮ (n módulos), Mn") e, por último, usar duas folhas.
+- **"Nada se sobrepõe":** todo texto e símbolo desenhado registra a sua caixa delimitadora. Um teste automático falha se duas caixas se cruzarem ou se alguma sair da sua área. É o critério objetivo para a Fase 3.
+- **Regressão visual:** os casos 7.2 e 7.3 são renderizados em PNG lado a lado com as referências, para você comparar a cada fase.
+- **Textos:** as notas e normas vêm de uma lista central revisada (sem NBR 14039, sem "Strig", "ERP" ou "unitifilar"; potência sempre "10,5 kW"; aterramento sempre TN-C-S). O mesmo valor (disjuntor geral, coordenadas, modelo do módulo) vem de **um único campo** para todas as seções, o que elimina por construção os erros da seção 6.4.
+- **Nome do arquivo:** `PROJETO_UFV_<TITULAR>_UC<numero>.pdf`, sem acentos ou símbolos.
+
+---
+
+## 7. Croqui de localização
+
+- **Conversão:** pyproj (EPSG 31980/31981/31982) no Python, que é a fonte de verdade do PDF. No navegador, `proj4` só para arrastar o marcador. Um teste garante que os dois dão o mesmo resultado nas coordenadas de referência.
+- **Validação:** ponto dentro do polígono de MT (`scripts/mt.json`, já no repositório) e distância até a sede do município (tabela IBGE dos 142 municípios de MT). Acima de ~50 km aparece um ATENÇÃO, já que municípios rurais de MT são enormes.
+- **OpenStreetMap:** uma consulta Overpass por projeto, com raio padrão de 1,5 km, User-Agent identificando o sistema e resultado guardado em `pv_mapa_cache`. Vias brancas com contorno, largura por classe, nomes ao longo da via, norte para cima e o crédito "© colaboradores do OpenStreetMap".
+- **Satélite:** Google Static Maps, só se `GOOGLE_MAPS_API_KEY` existir. A chave nunca vai ao navegador, a imagem é buscada pelo servidor e a atribuição do Google é mantida.
+- **Imagem própria:** upload que substitui o desenho.
+
+---
+
+## 8. Fases, tarefas e estimativas
+
+As estimativas são em dias de trabalho de desenvolvimento. Ao fim de cada fase eu paro, mostro o resultado e só sigo com o seu ok.
+
+| Fase | Tarefas principais | Estimativa | Critério de aceite |
+|---|---|---|---|
+| **0. Plano** | Este documento | feito | Sua aprovação |
+| **1. Dados** | Migration 0009 + buckets; Zod do projeto; telas de Equipamentos e do editor de projeto (sem verificações); pré-cadastro dos 7 equipamentos da seção 7.1; "criar a partir de proposta" | 3–4 | Os dois casos de teste cadastrados pela interface |
+| **2. Cálculo** | Pacote Python `calculo/` + `/calcular`; sugestão de proteções e cabos; tela de verificações; pytest dos casos 7.2 e 7.3 (±0,1) + teste de paridade Zod/pydantic | 2–3 | Testes passando, com todos os alertas esperados |
+| **3. Prancha** | Motor de layout + 9 seções para projeto **novo**, 1–3 inversores, mono/bi; `/gerar-pdf`; revisões no banco e no storage; teste de sobreposição | 5–6 | PDFs sem sobreposição: 1 inversor/2 strings, 2 e 3 inversores (enviados a você) |
+| **4. Croqui** | Overpass + cache, desenho OSM, prévia Leaflet com marcador, upload de imagem, satélite opcional | 3 | Croquis corretos para as duas coordenadas |
+| **5. Variações** | Ampliação (cinza), trifásico (F3), strings em paralelo, mais de 3 inversores (resumo / 2 folhas), mureta | 4–5 | Casos 7.2 e 7.3 equivalentes às referências |
+| **6. IA** | **Parada no início** para você criar a conta e a chave da Anthropic. Adaptador Anthropic no AI Manager, "Importar de PDF" (datasheet, plaqueta e formulário Energisa), tool use com schema, validações pós-extração, cache por hash, tokens no log | 3 | Formulário da Rosilene importado, com os erros conhecidos apontados |
+| **7. Implantação** | Instruções de deploy, variáveis, aplicar a migration, backup; **parada** antes de publicar | 1 | Sua confirmação |
+
+Total estimado: cerca de 21–25 dias de desenvolvimento.
+
+---
+
+## 9. Riscos
+
+| Risco | Mitigação |
+|---|---|
+| **Layout dinâmico** é a parte mais difícil (vários inversores, strings longas, 2 folhas) | Teste automático de sobreposição e casos sintéticos extremos (6 inversores, strings de 20 módulos) |
+| **Limites da Vercel** (tempo da função, tamanho do pacote Python, inicialização "fria") | Prancha sem rede no Python, `maxDuration` de 60 s para o PDF, medir o tamanho do pacote na Fase 3 |
+| **Dados de equipamento faltando** (ver Q5) | Cadastro com "pendências"; sem inventar valores |
+| **Overpass** instável ou sem as vias rurais (caso José Carlos) | Cache, satélite e upload de imagem como alternativas |
+| **Termos do Google Maps** para uso da imagem em documento impresso | Recurso opcional, com atribuição. Recomendo ler os termos antes de usar com frequência |
+| **Dados pessoais reais** (CPF, e-mail, telefone) nos testes e no repositório | Ver Q6 |
+| **Rede deste ambiente de desenvolvimento** bloqueia `overpass-api.de` e `api.anthropic.com` | Vou pedir a liberação desses hosts quando chegar nas Fases 4 e 6 |
+
+---
+
+## 10. Perguntas em aberto
+
+Estas mudam o resultado. Entre parênteses está o que farei se você não se opuser.
+
+- **Q1. Plano da Vercel:** Hobby ou Pro? Isso muda o tempo máximo da função de PDF. *(Assumo que 60 s está disponível.)*
+- **Q2. Revisões:** cada clique em "gerar" vira uma nova revisão (R00, R01…), ou existe uma **prévia** (sem número, sobrescrita) e um botão separado **"emitir revisão"**? *(Proposta: prévia + emitir, para não chegar à Energisa já com R05.)*
+- **Q3. Disjuntor CC:** pela regra, o sugerido para o DAH 585 é **20 A** (1,25 × 14,20 = 17,75 → 20 A), mas a prancha de referência usa **40 A**, acima do fusível máximo de 30 A do módulo. *(Proposta: aplicar o limite "≤ fusível máximo" só quando houver 2 ou mais strings em paralelo no MPPT, como diz o parêntese da seção 5. A fixture do José Carlos guarda 40 A como valor editado pelo usuário, para reproduzir a referência.)*
+- **Q4. Relação CC/CA:** os inversores existentes do José Carlos têm 11,70 kWp em 7 kW, ou seja, **1,67**. Pela tabela isso é ERRO, mas a prancha de referência não mostra alerta, e o próprio inversor admite 11,9 kW CC. *(Proposta: quando a potência CC máxima do inversor está cadastrada e é respeitada, ela vale como "limite do fabricante" e o status é ATENÇÃO, não ERRO.)*
+- **Q5. Dados que faltam na seção 7.1:**
+  - coeficientes de Isc e de Pmáx e peso dos módulos DAH
+  - potência CC máxima e tensão de partida do Solis 10 kW
+  - a tensão máxima correta do Solis 7K2 (550 ou 600 V)
+  - quantas strings por MPPT e qual corrente por MPPT tem o Hypontech
+
+  *(Proposta: cadastrar com "pendências". O motor só bloqueia o uso se faltar um dado que o cálculo precisa. Você pode me enviar os datasheets ou as fotos das plaquetas? O datasheet da Jinko já está no pacote e vou usá-lo.)*
+- **Q6. Dados reais nos testes:** posso guardar no repositório os PDFs de referência e os dados reais dos dois clientes (nome, CPF, UC, endereço)? *(Proposta: os dados técnicos e o endereço ficam reais. CPF, e-mail e telefone ficam fictícios nas fixtures. Os PDFs de referência não entram no git e ficam só para comparação local.)*
+- **Q7. IA (Fase 6):** o painel já tem um gerenciador de IA com a tela de credenciais. *(Proposta: adicionar a Anthropic como mais um provedor dessa estrutura, lendo `ANTHROPIC_API_KEY` da variável de ambiente, como pedido, e aproveitando o log de uso e o diagnóstico que já existem. O Gemini continua para propostas e faturas.)*
+- **Q8. Trifásico:**
+  - **Cor da F3:** *(proposta: magenta `#C2185B`, que se distingue bem do laranja e do roxo.)*
+  - **Iz para 3 condutores carregados:** a tabela da seção 5 é para 2. *(Proposta: usar a coluna B1 de 3 condutores da NBR 5410: 15,5 / 21 / 28 / 36 / 50 / 68 / 89 / 110 A.)*
+- **Q9. Permissões:** todos os usuários ativos podem criar projetos e editar o cadastro de equipamentos, como no resto do painel? *(Proposta: sim. Desativar um equipamento também fica liberado para todos.)*
