@@ -18,3 +18,6 @@ next-env.d.ts
 *.pyc
 _novo-template-zip/
 alto-solar-proposta-final-autossuficiente*.zip
+
+# Cache local da CLI do Supabase
+supabase/.temp/
