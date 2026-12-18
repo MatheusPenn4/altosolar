@@ -1,0 +1,212 @@
+{
+  "versao": 1,
+  "tipo": "ampliacao",
+  "ampliacao": {
+    "projetoAnteriorNumero": "PE.04932/23"
+  },
+  "cargas": {
+    "itens": [
+      {
+        "id": "carga-1",
+        "descricao": "Ar-condicionado",
+        "quantidade": 5,
+        "potenciaW": 1600,
+        "fatorDemanda": 0.92
+      },
+      {
+        "id": "carga-2",
+        "descricao": "Freezer",
+        "quantidade": 1,
+        "potenciaW": 600,
+        "fatorDemanda": 0.92
+      },
+      {
+        "id": "carga-3",
+        "descricao": "Geladeira",
+        "quantidade": 1,
+        "potenciaW": 600,
+        "fatorDemanda": 0.92
+      },
+      {
+        "id": "carga-4",
+        "descricao": "Ventilador",
+        "quantidade": 3,
+        "potenciaW": 200,
+        "fatorDemanda": 0.92
+      },
+      {
+        "id": "carga-5",
+        "descricao": "Televisor",
+        "quantidade": 2,
+        "potenciaW": 200,
+        "fatorDemanda": 0.92
+      },
+      {
+        "id": "carga-6",
+        "descricao": "Máquina de lavar",
+        "quantidade": 1,
+        "potenciaW": 450,
+        "fatorDemanda": 0.92
+      }
+    ],
+    "demandaKw": null
+  },
+  "beneficiarias": {
+    "modalidade": null,
+    "itens": []
+  },
+  "premissas": {
+    "tMinC": 0,
+    "tCelMaxC": 70,
+    "rhoCu": 0.0216,
+    "quedaMaxCcPct": 1,
+    "quedaAlertaCcPct": 3,
+    "quedaMaxCaPct": 2
+  },
+  "dataProjeto": "2026-11-16",
+  "observacoes": "",
+  "origemProposta": null,
+  "uc": {
+    "titular": "Cliente Teste 1",
+    "cpfCnpj": "123.456.789-09",
+    "numeroUc": "837.043.017-93",
+    "classe": "residencial",
+    "logradouro": "Rua Jacarandá Rosa, Quadra 10",
+    "numero": "7",
+    "complemento": "",
+    "bairro": "Jardim dos Ipês",
+    "municipio": "Cuiabá",
+    "uf": "MT",
+    "cep": "78088-570",
+    "email": "cliente.teste1@exemplo.com.br",
+    "telefone": "(65) 90000-0001"
+  },
+  "localizacao": {
+    "fuso": 21,
+    "este": 605330,
+    "norte": 8272098
+  },
+  "padrao": {
+    "ligacao": "bifasica",
+    "tensao": "127/220",
+    "disjuntorGeralA": 63,
+    "ramal": {
+      "tipo": "aereo",
+      "bitolaFaseMm2": 10,
+      "bitolaNeutroMm2": 10
+    },
+    "montagem": "poste",
+    "aterramento": {
+      "hastes": 1,
+      "bitolaMm2": 10
+    },
+    "potenciaDisponibilizadaKw": null
+  },
+  "inversores": [
+    {
+      "id": "inv-003",
+      "equipamentoId": "00000000-0000-4000-a000-000000000201",
+      "status": "existente",
+      "fases": [
+        "F1",
+        "F2"
+      ],
+      "mppts": [
+        {
+          "strings": [
+            {
+              "id": "str-001",
+              "moduloId": "00000000-0000-4000-a000-000000000101",
+              "modulosEmSerie": 9
+            }
+          ]
+        },
+        {
+          "strings": [
+            {
+              "id": "str-002",
+              "moduloId": "00000000-0000-4000-a000-000000000101",
+              "modulosEmSerie": 9
+            }
+          ]
+        }
+      ],
+      "protecoes": {
+        "disjuntorCcA": 40,
+        "disjuntorCcVcc": 1000,
+        "dpsCcUcpvV": 1000,
+        "dpsCcInKa": null,
+        "dpsCcImaxKa": 40,
+        "disjuntorCaA": 50,
+        "disjuntorCaKa": null,
+        "dpsCaUcV": 275,
+        "dpsCaInKa": 20,
+        "dpsCaImaxKa": null
+      },
+      "cabos": {
+        "ccMm2": 6,
+        "caInversorQdcaMm2": 10,
+        "caQdcaQdgMm2": null,
+        "peMm2": 10
+      },
+      "distancias": {
+        "moduloInversorM": null,
+        "inversorQdgM": null
+      }
+    },
+    {
+      "id": "inv-006",
+      "equipamentoId": "00000000-0000-4000-a000-000000000202",
+      "status": "novo",
+      "fases": [
+        "F1",
+        "F2"
+      ],
+      "mppts": [
+        {
+          "strings": [
+            {
+              "id": "str-004",
+              "moduloId": "00000000-0000-4000-a000-000000000102",
+              "modulosEmSerie": 11
+            }
+          ]
+        },
+        {
+          "strings": [
+            {
+              "id": "str-005",
+              "moduloId": "00000000-0000-4000-a000-000000000102",
+              "modulosEmSerie": 11
+            }
+          ]
+        },
+        {
+          "strings": []
+        }
+      ],
+      "protecoes": {
+        "disjuntorCcA": 25,
+        "disjuntorCcVcc": 1000,
+        "dpsCcUcpvV": 1000,
+        "dpsCcInKa": 15,
+        "dpsCcImaxKa": null,
+        "disjuntorCaA": 50,
+        "disjuntorCaKa": null,
+        "dpsCaUcV": 275,
+        "dpsCaInKa": 15,
+        "dpsCaImaxKa": null
+      },
+      "cabos": {
+        "ccMm2": 6,
+        "caInversorQdcaMm2": 10,
+        "caQdcaQdgMm2": null,
+        "peMm2": 10
+      },
+      "distancias": {
+        "moduloInversorM": null,
+        "inversorQdgM": null
+      }
+    }
+  ]
+}

@@ -6,6 +6,8 @@ import {
   LayoutDashboard,
   Users,
   FileText,
+  SunMedium,
+  Cpu,
   Settings,
   LogOut,
   Menu,
@@ -20,6 +22,8 @@ const NAV = [
   { href: "/painel", label: "Dashboard", icon: LayoutDashboard, exact: true },
   { href: "/painel/clientes", label: "Clientes", icon: Users },
   { href: "/painel/propostas", label: "Propostas", icon: FileText },
+  { href: "/painel/projetos", label: "Projetos FV", icon: SunMedium },
+  { href: "/painel/equipamentos", label: "Equipamentos", icon: Cpu },
   { href: "/painel/configuracoes", label: "Configurações", icon: Settings },
 ];
 

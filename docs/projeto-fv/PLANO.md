@@ -1,6 +1,7 @@
 # Módulo "Projeto Fotovoltaico": plano (Fase 0)
 
-> Status: **aguardando aprovação**. Nenhum código do módulo foi escrito.
+> Status: **plano aprovado**. As decisões sobre as perguntas da seção 10 estão registradas na seção 11.
+> Fase 1 (dados) concluída; aguardando o ok para a Fase 2.
 > Branch de trabalho: `claude/awesome-ride-3c0qbq`.
 
 ---
@@ -280,3 +281,15 @@ Estas mudam o resultado. Entre parênteses está o que farei se você não se op
   - **Cor da F3:** *(proposta: magenta `#C2185B`, que se distingue bem do laranja e do roxo.)*
   - **Iz para 3 condutores carregados:** a tabela da seção 5 é para 2. *(Proposta: usar a coluna B1 de 3 condutores da NBR 5410: 15,5 / 21 / 28 / 36 / 50 / 68 / 89 / 110 A.)*
 - **Q9. Permissões:** todos os usuários ativos podem criar projetos e editar o cadastro de equipamentos, como no resto do painel? *(Proposta: sim. Desativar um equipamento também fica liberado para todos.)*
+
+## 11. Decisões aprovadas
+
+- **Q1. Vercel:** Hobby ou Pro, conforme a conta. Com Fluid compute o Hobby já permite 300 s por função, então 60 s não é restrição. Se estivermos no Hobby, migramos para o Pro por causa dos termos de uso.
+- **Q2. Revisões:** prévia (sem número, sobrescrita) + ação separada **"emitir revisão"** (R00, R01…).
+- **Q3. Disjuntor CC:** o limite "≤ fusível máximo do módulo" só vale com 2 ou mais strings em paralelo no MPPT. O caso José Carlos (Cliente Teste 2) guarda 40 A como valor editado pelo usuário; o sugerido seria 20 A.
+- **Q4. Relação CC/CA:** quando a potência CC máxima do inversor está cadastrada e é respeitada, o status é ATENÇÃO, não ERRO.
+- **Q5. Equipamentos:** cadastro com pendências; o motor só bloqueia se faltar dado que o cálculo usa. O usuário vai enviar os datasheets do DAH 585, DAH 610, Hypontech HPS-10500T e Solis 10 kW e a foto da plaqueta do Solis 7K2.
+- **Q6. Fixtures:** nomes fictícios ("Cliente Teste 1" e "Cliente Teste 2"), CPF, e-mail e telefone fictícios. Endereço, coordenadas e dados técnicos reais. PDFs de referência fora do git.
+- **Q7. IA (Fase 6):** usar o gerenciador de IA existente, com o provedor da extração **configurável (Anthropic ou Gemini)**, para comparar os dois no formulário da Rosilene.
+- **Q8. Trifásico:** F3 em magenta `#C2185B`; Iz pela coluna B1 de 3 condutores carregados da NBR 5410 (15,5 / 21 / 28 / 36 / 50 / 68 / 89 / 110 A).
+- **Q9. Permissões:** todos os usuários ativos criam e editam projetos. Criar, editar e desativar equipamentos: **só administradores** (`profiles.is_admin`). Toda alteração no cadastro de equipamentos fica no histórico (`audit_logs`: quem, quando, o que mudou).
