@@ -95,29 +95,35 @@
       "mppts": [
         {
           "imax_a": 13.5,
-          "strings": null,
+          "strings": 1,
           "isc_max_a": 16.9
         },
         {
           "imax_a": 27,
-          "strings": null,
+          "strings": 2,
           "isc_max_a": 33.8
         }
       ],
       "modelo": "MIN 8000TL-X(E)",
-      "protecoes": {},
+      "protecoes": {
+        "dps_cc": true,
+        "dps_ca": true,
+        "seccionadora_cc": true,
+        "afci": null,
+        "anti_ilhamento": true
+      },
       "conexao_ca": "mono_ff",
       "fabricante": "Growatt",
-      "fonte_tipo": "informado",
+      "fonte_tipo": "datasheet",
       "mppt_max_v": 550,
       "mppt_min_v": 60,
       "pendencias": [],
-      "observacoes": null,
+      "observacoes": "Datasheet: proteção contra sobretensão Type II (CC) / Type III (CA); AFCI opcional (confirmar se a unidade instalada tem).",
       "tensao_ca_v": 220,
       "fonte_sha256": null,
       "potencia_ca_w": 8000,
       "energisa_modelo": "654 - MIN 8000TL-X(E)",
-      "fonte_descricao": "Valores da seção 7.1 do pedido (fonte original não anexada).",
+      "fonte_descricao": "Datasheet Growatt MIN 7000~10000 TL-X (ficha de dados em português).",
       "tensao_cc_max_v": 600,
       "inmetro_registro": null,
       "tensao_partida_v": 100,
@@ -126,7 +132,7 @@
       "relacao_cc_ca_max": null,
       "fonte_arquivo_path": null,
       "energisa_fabricante": "197 - GROWATT",
-      "inmetro_certificado": null,
+      "inmetro_certificado": true,
       "potencia_ca_tensao_conexao_w": null
     },
     {

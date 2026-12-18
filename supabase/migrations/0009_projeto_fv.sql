@@ -14,6 +14,12 @@
 -- Dados técnicos ausentes ficam NULL (nunca preenchidos com valores típicos).
 -- A aplicação trata como "pendência"; `pendencias` guarda só observações
 -- manuais do tipo "confirmar pela plaqueta".
+--
+-- Só CRIA objetos novos (prefixo pv_ e buckets projetos-fv/equipamentos-fontes).
+-- Não altera tabelas, políticas nem dados existentes. Roda numa transação:
+-- se qualquer comando falhar (ex.: rodada duas vezes), nada é aplicado.
+
+begin;
 
 -- ---------------------------------------------------------------------------
 -- Histórico de alterações (audit_logs) para tabelas de cadastro técnico
@@ -21,6 +27,11 @@
 create or replace function pv_registrar_historico()
 returns trigger as $$
 begin
+  -- Salvar sem mudar nada não vira histórico.
+  if tg_op = 'UPDATE'
+     and (to_jsonb(old) - 'updated_at' - 'updated_by') = (to_jsonb(new) - 'updated_at' - 'updated_by') then
+    return new;
+  end if;
   insert into public.audit_logs (entity_type, entity_id, action, old_data, new_data, user_id)
   values (
     tg_table_name,
@@ -282,31 +293,35 @@ insert into pv_modulos (
 
 insert into pv_inversores (
   id, fabricante, modelo, potencia_ca_w, potencia_ca_tensao_conexao_w, potencia_cc_max_w, tensao_cc_max_v, mppt_min_v, mppt_max_v,
-  tensao_partida_v, mppts, conexao_ca, tensao_ca_v, corrente_ca_max_a, protecoes,
+  tensao_partida_v, mppts, conexao_ca, tensao_ca_v, corrente_ca_max_a, protecoes, inmetro_certificado,
   energisa_fabricante, energisa_modelo, fonte_tipo, fonte_descricao, pendencias, observacoes
 ) values
   ('00000000-0000-4000-a000-000000000201', 'Growatt', 'MIN 8000TL-X(E)', 8000, null, 12000, 600, 60, 550, 100,
-    '[{"strings": null, "imax_a": 13.5, "isc_max_a": 16.9}, {"strings": null, "imax_a": 27, "isc_max_a": 33.8}]'::jsonb,
-    'mono_ff', 220, 38.3, '{}'::jsonb,
-    '197 - GROWATT', '654 - MIN 8000TL-X(E)', 'informado',
-    'Valores da seção 7.1 do pedido (fonte original não anexada).', '[]'::jsonb, null),
+    '[{"strings": 1, "imax_a": 13.5, "isc_max_a": 16.9}, {"strings": 2, "imax_a": 27, "isc_max_a": 33.8}]'::jsonb,
+    'mono_ff', 220, 38.3,
+    '{"dps_cc": true, "dps_ca": true, "seccionadora_cc": true, "afci": null, "anti_ilhamento": true}'::jsonb, true,
+    '197 - GROWATT', '654 - MIN 8000TL-X(E)', 'datasheet',
+    'Datasheet Growatt MIN 7000~10000 TL-X (ficha de dados em português).', '[]'::jsonb,
+    'Datasheet: proteção contra sobretensão Type II (CC) / Type III (CA); AFCI opcional (confirmar se a unidade instalada tem).'),
   ('00000000-0000-4000-a000-000000000202', 'Hypontech', 'HPS-10500T', 10500, 10100, 15000, 600, 80, 550, 70,
     '[{"strings": null, "imax_a": 16, "isc_max_a": 20}, {"strings": null, "imax_a": 16, "isc_max_a": 20}, {"strings": null, "imax_a": 16, "isc_max_a": 20}]'::jsonb,
-    'mono_ff', 220, 46.0, '{}'::jsonb,
+    'mono_ff', 220, 46.0, '{}'::jsonb, null,
     '354 - HYPONTECH', '1385 - HPS-10500T', 'manual_fabricante',
     'Datasheet publicado na internet; correntes de entrada do manual da série HPS Pro.',
     '[{"campo": "mppts", "motivo": "Correntes de entrada (16 A / 20 A) informadas por string no manual da série HPS Pro. Confirmar pela plaqueta o nº de strings e a corrente por MPPT."}]'::jsonb,
     null),
   ('00000000-0000-4000-a000-000000000203', 'Solis', 'S6-GR1P7K2', 7000, null, 11900, 550, 90, 500, 90,
     '[{"strings": null, "imax_a": 14, "isc_max_a": 19.5}, {"strings": null, "imax_a": 14, "isc_max_a": 19.5}]'::jsonb,
-    'mono_ff', 220, 31.8, '{}'::jsonb,
+    'mono_ff', 220, 31.8, '{}'::jsonb, null,
     null, null, 'site',
     'Datasheet Solis S6-GR1P(7-8)K2 publicado na internet.',
     '[{"campo": "tensaoCcMaxV", "motivo": "Há versão do datasheet com 600 V. Cadastrado o valor mais restritivo (550 V); confirmar pela plaqueta."}]'::jsonb,
     null),
   ('00000000-0000-4000-a000-000000000204', 'Solis', 'S6-GR1P10K03-NV-ND', 10000, null, null, 550, 50, 500, null,
     '[{"strings": null, "imax_a": 20, "isc_max_a": 25}, {"strings": null, "imax_a": 20, "isc_max_a": 25}, {"strings": null, "imax_a": 20, "isc_max_a": 25}]'::jsonb,
-    'mono_ff', 220, 45.5, '{}'::jsonb,
+    'mono_ff', 220, 45.5, '{}'::jsonb, null,
     null, null, 'plaqueta',
     'Foto da plaqueta (pacote de referência).', '[]'::jsonb,
     'Plaqueta: 1/N/PE 220 V; em rede 127/220 V é ligado entre duas fases.');
+
+commit;
