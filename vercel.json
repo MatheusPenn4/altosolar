@@ -3,6 +3,10 @@
     "api/gerar-proposta-pdf.py": {
       "maxDuration": 30,
       "includeFiles": "api/_proposal_generator/**"
+    },
+    "api/projeto-fv-calcular.py": {
+      "maxDuration": 30,
+      "includeFiles": "api/_projeto_fv/**"
     }
   }
 }

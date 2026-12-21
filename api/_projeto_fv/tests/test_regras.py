@@ -1,0 +1,341 @@
+"""Regras da seção 5 isoladas, variando uma entrada de cada vez a partir dos casos reais."""
+
+from __future__ import annotations
+
+import copy
+
+import pytest
+
+from apoio import entrada_json
+from calculo import calcular
+from calculo.motor import br, comprimento_maximo, queda_pct
+from calculo.tabelas import iz, pe_minimo, proximo_comercial
+from contrato import EntradaCalculo
+
+ID_DAH585 = "00000000-0000-4000-a000-000000000103"
+ID_SOLIS10 = "00000000-0000-4000-a000-000000000204"
+ID_HYPONTECH = "00000000-0000-4000-a000-000000000202"
+
+
+def rodar(entrada: dict) -> dict:
+    return calcular(EntradaCalculo.model_validate(entrada))
+
+
+def status_de(resultado: dict, codigo: str, alvo: str | None = None) -> set[str]:
+    return {v["status"] for v in resultado["verificacoes"] if v["codigo"] == codigo and (alvo is None or v["alvo"] == alvo)}
+
+
+def mensagens(resultado: dict, codigo: str) -> str:
+    return " | ".join(v["mensagem"] for v in resultado["verificacoes"] if v["codigo"] == codigo)
+
+
+def equipamento(entrada: dict, tipo: str, id_: str) -> dict:
+    return next(e for e in entrada["equipamentos"][tipo] if e["id"] == id_)
+
+
+@pytest.fixture
+def caso1():
+    return copy.deepcopy(entrada_json("caso1"))
+
+
+@pytest.fixture
+def caso2():
+    return copy.deepcopy(entrada_json("caso2"))
+
+
+# -- formatação e tabelas ------------------------------------------------------
+
+
+def test_formatacao_br():
+    assert br(548.25) == "548,3"
+    assert br(1234.5, 2) == "1.234,50"
+    assert br(-1.357) == "\u22121,4"
+    assert br(-0.01) == "0,0"
+
+
+def test_tabelas():
+    assert proximo_comercial(17.69, [16, 20, 25]) == 20
+    assert proximo_comercial(20, [16, 20, 25]) == 20
+    assert proximo_comercial(70, [16, 20, 25]) is None
+    assert iz(6, False) == 41 and iz(6, True) == 36
+    assert pe_minimo(10) == 10 and pe_minimo(25) == 16
+
+
+def test_formulas_de_queda_e_comprimento():
+    # Seção 7.3: 6 mm², 10 × Vmp 43,8 V (DAH 585), Imp 13,36 A, ρ 0,0216, 1 % → 45,5 → 45 m.
+    assert comprimento_maximo(1, 10 * 43.8, 6, 13.36, 0.0216) == 45
+    assert comprimento_maximo(2, 220, 10, 45.5, 0.0216) == 22
+    assert queda_pct(22, 45.5, 0.0216, 10, 220) == pytest.approx(1.9656, abs=1e-3)
+    assert queda_pct(10, 20, 0.0216, 10, 220, trifasico=True) < queda_pct(10, 20, 0.0216, 10, 220)
+
+
+# -- tensões -----------------------------------------------------------------
+
+
+def test_voc_acima_da_tensao_do_inversor_e_erro(caso2):
+    caso2["dados"]["inversores"][2]["mppts"][0]["strings"][0]["modulosEmSerie"] = 11
+    r = rodar(caso2)
+    assert status_de(r, "voc_inversor", "INV-3") == {"erro"}
+    assert "MPPT1" in mensagens(r, "voc_inversor")
+
+
+def test_temperatura_minima_mais_alta_tira_a_atencao(caso2):
+    caso2["dados"]["premissas"]["tMinC"] = 10
+    r = rodar(caso2)
+    assert status_de(r, "voc_inversor") == {"ok"}
+
+
+def test_voc_acima_da_tensao_do_modulo_e_erro(caso1):
+    equipamento(caso1, "modulos", "00000000-0000-4000-a000-000000000102")["tensaoMaxSistemaV"] = 500
+    r = rodar(caso1)
+    assert status_de(r, "voc_modulo", "INV-2") == {"erro"}
+
+
+def test_vmp_fora_da_faixa_de_mppt(caso1):
+    # 1 × DAH 610 a 70 °C ≈ 36 V: abaixo dos 80 V do MPPT e dos 70 V de partida do Hypontech.
+    caso1["dados"]["inversores"][1]["mppts"][0]["strings"][0]["modulosEmSerie"] = 1
+    r = rodar(caso1)
+    assert status_de(r, "faixa_mppt", "INV-2") == {"erro"}
+    assert status_de(r, "tensao_partida", "INV-2") == {"erro"}
+    assert "MPPT1:" in mensagens(r, "faixa_mppt")
+
+
+def test_vmp_perto_do_limite_da_faixa_e_atencao(caso2):
+    # 10 × DAH 585 a 0 °C = 465,4 V; com MPPT máx. 480 V a margem fica em 3 %.
+    equipamento(caso2, "inversores", ID_SOLIS10)["mpptMaxV"] = 480
+    r = rodar(caso2)
+    assert status_de(r, "faixa_mppt", "INV-3") == {"atencao"}
+
+
+def test_tensao_de_partida_nao_cadastrada_vira_atencao(caso2):
+    r = rodar(caso2)
+    assert status_de(r, "tensao_partida", "INV-3") == {"atencao"}
+    assert "não cadastrada" in mensagens(r, "tensao_partida")
+
+
+# -- correntes ---------------------------------------------------------------
+
+
+def test_strings_em_paralelo_somam_corrente(caso2):
+    inv = caso2["dados"]["inversores"][2]
+    inv["mppts"][0]["strings"].append({"id": "str-x", "moduloId": ID_DAH585, "modulosEmSerie": 10})
+    r = rodar(caso2)
+    mppt1 = r["inversores"][2]["mppts"][0]
+    assert mppt1["impTotalA"] == pytest.approx(2 * 13.36)
+    assert mppt1["iscTotalA"] == pytest.approx(2 * 14.2)
+    assert len(mppt1["strings"]) == 2
+
+
+def test_imp_acima_do_mppt_e_atencao_com_perda(caso1):
+    equipamento(caso1, "inversores", ID_HYPONTECH)["mppts"][0]["imaxA"] = 10
+    r = rodar(caso1)
+    v = next(v for v in r["verificacoes"] if v["codigo"] == "mppt_corrente_imp" and v["alvo"] == "INV-2 MPPT1")
+    assert v["status"] == "atencao"
+    assert v["valores"]["perdaA"] > 0 and "perda estimada" in v["mensagem"]
+
+
+def test_isc_acima_do_mppt_e_erro(caso1):
+    equipamento(caso1, "inversores", ID_HYPONTECH)["mppts"][0]["iscMaxA"] = 10
+    r = rodar(caso1)
+    assert status_de(r, "mppt_corrente_isc", "INV-2 MPPT1") == {"erro"}
+
+
+# -- potência ----------------------------------------------------------------
+
+
+def test_relacao_acima_de_1_5_sem_dado_do_fabricante_e_erro(caso2):
+    solis7 = equipamento(caso2, "inversores", "00000000-0000-4000-a000-000000000203")
+    solis7["potenciaCcMaxW"] = None
+    solis7["relacaoCcCaMax"] = None
+    r = rodar(caso2)
+    assert status_de(r, "relacao_cc_ca", "INV-1") == {"erro"}
+    assert status_de(r, "potencia_cc_max", "INV-1") == {"atencao"}
+
+
+def test_relacao_acima_do_limite_do_fabricante_e_erro(caso2):
+    equipamento(caso2, "inversores", "00000000-0000-4000-a000-000000000203")["relacaoCcCaMax"] = 1.6
+    r = rodar(caso2)
+    assert status_de(r, "relacao_cc_ca", "INV-1") == {"erro"}
+
+
+def test_relacao_entre_1_3_e_1_5_e_atencao(caso1):
+    caso1["dados"]["inversores"][1]["mppts"][2]["strings"].append(
+        {"id": "str-x", "moduloId": "00000000-0000-4000-a000-000000000102", "modulosEmSerie": 2}
+    )
+    r = rodar(caso1)  # (13,42 + 1,22) kWp / 10,5 kW = 1,39
+    assert status_de(r, "relacao_cc_ca", "INV-2") == {"atencao"}
+
+
+def test_potencia_cc_acima_do_maximo_e_erro(caso2):
+    equipamento(caso2, "inversores", "00000000-0000-4000-a000-000000000203")["potenciaCcMaxW"] = 11000
+    r = rodar(caso2)
+    assert status_de(r, "potencia_cc_max", "INV-1") == {"erro"}
+
+
+def test_potencia_disponibilizada(caso1):
+    caso1["dados"]["padrao"]["potenciaDisponibilizadaKw"] = 15
+    assert status_de(rodar(caso1), "potencia_disponibilizada") == {"erro"}
+    caso1["dados"]["padrao"]["potenciaDisponibilizadaKw"] = 20
+    assert status_de(rodar(caso1), "potencia_disponibilizada") == {"ok"}
+
+
+# -- disjuntor geral e fases ---------------------------------------------------
+
+
+def test_disjuntor_geral_acima_de_80_porcento_e_atencao(caso1):
+    caso1["dados"]["padrao"]["disjuntorGeralA"] = 100
+    r = rodar(caso1)
+    assert status_de(r, "disjuntor_geral") == {"atencao"}
+    assert "aumento de carga" in mensagens(r, "disjuntor_geral")
+    caso1["dados"]["padrao"]["disjuntorGeralA"] = 125
+    assert status_de(rodar(caso1), "disjuntor_geral") == {"ok"}
+
+
+def test_fases_com_correntes_diferentes_geram_mensagens_separadas(caso1):
+    caso1["dados"]["padrao"]["ligacao"] = "trifasica"
+    caso1["dados"]["inversores"][1]["fases"] = ["F2", "F3"]
+    r = rodar(caso1)
+    assert r["totais"]["correntePorFaseA"] == {"F1": 38.3, "F2": 84.3, "F3": 46.0}
+    gerais = [v for v in r["verificacoes"] if v["codigo"] == "disjuntor_geral"]
+    assert [(v["status"], v["mensagem"].split(":")[0]) for v in gerais] == [
+        ("erro", "Fase F2"), ("ok", "Fase F3"), ("ok", "Fase F1"),
+    ]
+
+
+def test_distribuicao_de_fases_sugerida_no_trifasico(caso2):
+    caso2["dados"]["padrao"]["ligacao"] = "trifasica"
+    r = rodar(caso2)  # os três inversores em F1-F2: 109,1 A em F1 e F2
+    [v] = [v for v in r["verificacoes"] if v["codigo"] == "distribuicao_fases"]
+    assert v["status"] == "atencao"
+    assert v["valores"]["atualA"] == pytest.approx(109.1)
+    # Um inversor em cada par de fases: a pior fase fica com 31,8 + 45,5 = 77,3 A.
+    assert v["valores"]["sugeridaA"] == pytest.approx(77.3)
+
+
+def test_dois_inversores_ff_nao_tem_distribuicao_melhor(caso1):
+    # Dois inversores F-F sempre compartilham uma fase: não há o que sugerir.
+    caso1["dados"]["padrao"]["ligacao"] = "trifasica"
+    assert not [v for v in rodar(caso1)["verificacoes"] if v["codigo"] == "distribuicao_fases"]
+
+
+def test_sem_sugestao_de_fases_fora_do_trifasico(caso1):
+    assert not [v for v in rodar(caso1)["verificacoes"] if v["codigo"] == "distribuicao_fases"]
+
+
+# -- proteções e cabos ---------------------------------------------------------
+
+
+def test_sugestoes_de_protecao(caso1):
+    inv = caso1["dados"]["inversores"][1]
+    for k in inv["protecoes"]:
+        inv["protecoes"][k] = None
+    for k in inv["cabos"]:
+        inv["cabos"][k] = None
+    r = rodar(caso1)
+    p = r["inversores"][1]["protecoes"]
+    # DAH 610: Isc 15,88 A × 1,25 = 19,85 A → 20 A; Voc frio 563 V → 1.000 V; 46 A → 50 A.
+    assert p["disjuntorCcA"]["adotado"] == 20 and p["disjuntorCcA"]["origem"] == "sugerido"
+    assert p["disjuntorCcVcc"]["adotado"] == 1000
+    assert p["dpsCcUcpvV"]["adotado"] == 1000
+    assert p["disjuntorCaA"]["adotado"] == 50
+    assert p["dpsCaUcV"]["adotado"] == 275
+    assert p["dpsCcInKa"]["origem"] == "faltando"
+    c = r["inversores"][1]["cabos"]
+    # 50 A → menor seção com Iz ≥ 50 A (2 condutores) = 10 mm² (57 A); PE igual à fase.
+    assert c["caInversorQdcaMm2"]["adotado"] == 10
+    assert c["caQdcaQdgMm2"]["adotado"] == 10
+    assert c["peMm2"]["adotado"] == 10
+    assert c["ccMm2"]["adotado"] == 6
+
+
+def test_cabo_ca_sugerido_cresce_com_a_distancia(caso1):
+    inv = caso1["dados"]["inversores"][1]
+    inv["cabos"]["caInversorQdcaMm2"] = None
+    inv["distancias"]["inversorQdgM"] = 40
+    r = rodar(caso1)
+    # 46 A a 220 V: 10 mm² aguenta 18 m em 2 %; 40 m pede 25 mm².
+    assert r["inversores"][1]["cabos"]["caInversorQdcaMm2"]["adotado"] == 25
+
+
+def test_disjuntor_cc_com_strings_em_paralelo_respeita_o_fusivel(caso2):
+    inv = caso2["dados"]["inversores"][2]
+    inv["mppts"][0]["strings"].append({"id": "str-x", "moduloId": ID_DAH585, "modulosEmSerie": 10})
+    inv["protecoes"]["disjuntorCcA"] = None
+    equipamento(caso2, "inversores", ID_SOLIS10)["mppts"][0]["iscMaxA"] = 40
+    equipamento(caso2, "inversores", ID_SOLIS10)["mppts"][0]["imaxA"] = 40
+    r = rodar(caso2)
+    # 2 × Isc 14,2 A × 1,25 = 35,5 A → 40 A, acima do fusível de 30 A do DAH 585.
+    v = [v for v in r["verificacoes"] if v["codigo"] == "disjuntor_cc" and v["alvo"] == "INV-3"]
+    assert [x["status"] for x in v] == ["erro"]
+    assert "proteção individual por string" in v[0]["mensagem"]
+
+
+def test_disjuntor_cc_abaixo_do_minimo_e_erro(caso1):
+    caso1["dados"]["inversores"][1]["protecoes"]["disjuntorCcA"] = 16
+    assert status_de(rodar(caso1), "disjuntor_cc", "INV-2") == {"erro"}
+
+
+def test_disjuntor_ca_abaixo_da_corrente_e_erro(caso1):
+    caso1["dados"]["inversores"][1]["protecoes"]["disjuntorCaA"] = 40
+    assert status_de(rodar(caso1), "disjuntor_ca", "INV-2") == {"erro"}
+
+
+def test_queda_cc(caso2):
+    inv = caso2["dados"]["inversores"][2]
+    inv["distancias"]["moduloInversorM"] = 30
+    assert status_de(rodar(caso2), "queda_cc", "INV-3") == {"ok"}
+    inv["distancias"]["moduloInversorM"] = 80  # ≈ 1,8 %
+    assert status_de(rodar(caso2), "queda_cc", "INV-3") == {"atencao"}
+    inv["distancias"]["moduloInversorM"] = 150  # ≈ 3,3 %
+    assert status_de(rodar(caso2), "queda_cc", "INV-3") == {"erro"}
+
+
+def test_queda_ca_acima_do_limite_e_atencao(caso2):
+    inv = caso2["dados"]["inversores"][2]
+    inv["distancias"]["inversorQdgM"] = 30
+    r = rodar(caso2)
+    assert status_de(r, "queda_ca", "INV-3") == {"atencao"}
+    assert r["inversores"][2]["ca"]["quedaPct"] > 2
+
+
+def test_pe_menor_que_o_exigido_e_erro(caso1):
+    caso1["dados"]["inversores"][1]["cabos"]["peMm2"] = 4
+    assert status_de(rodar(caso1), "cabo_pe", "INV-2") == {"erro"}
+
+
+# -- dados que faltam: o motor nunca presume ---------------------------------------
+
+
+def test_modulo_sem_voc_nao_e_calculado(caso1):
+    equipamento(caso1, "modulos", "00000000-0000-4000-a000-000000000101")["vocV"] = None
+    r = rodar(caso1)
+    assert status_de(r, "modulo_dados_faltando") == {"erro"}
+    assert "Voc" in mensagens(r, "modulo_dados_faltando")
+    assert r["inversores"][0]["potenciaCcW"] == 0
+
+
+def test_inversor_sem_faixa_de_mppt_nao_e_calculado(caso1):
+    equipamento(caso1, "inversores", ID_HYPONTECH)["mpptMinV"] = None
+    r = rodar(caso1)
+    assert status_de(r, "inversor_dados_faltando", "INV-2") == {"erro"}
+    assert [i["rotulo"] for i in r["inversores"]] == ["INV-1"]
+
+
+def test_inversor_sem_modelo(caso1):
+    caso1["dados"]["inversores"][1]["equipamentoId"] = None
+    r = rodar(caso1)
+    assert status_de(r, "inversor_sem_equipamento", "INV-2") == {"erro"}
+
+
+def test_string_sem_modulo(caso1):
+    caso1["dados"]["inversores"][1]["mppts"][0]["strings"][0]["moduloId"] = None
+    assert status_de(rodar(caso1), "string_incompleta") == {"erro"}
+
+
+def test_minigeracao_e_atencao(caso2):
+    for eq in caso2["equipamentos"]["inversores"]:
+        eq["potenciaCaW"] = 30000
+        eq["potenciaCcMaxW"] = 60000
+    r = rodar(caso2)
+    assert r["totais"]["classificacao"] == "minigeracao"
+    assert status_de(r, "classificacao") == {"atencao"}
