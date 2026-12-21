@@ -2,6 +2,7 @@
 # automaticamente para toda função Python do projeto.
 #   api/gerar-proposta-pdf.py   PDF da proposta comercial (reportlab, Pillow, pypdf, tzdata)
 #   api/projeto-fv-calcular.py  motor de cálculo do Projeto FV (pydantic)
+#   api/projeto-fv-gerar-pdf.py prancha A1 do Projeto FV (reportlab, pydantic)
 reportlab==4.4.9
 Pillow==12.3.0
 pypdf==6.10.0

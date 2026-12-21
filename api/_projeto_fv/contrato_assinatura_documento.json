@@ -1,0 +1,8 @@
+[
+ ": object",
+ "codigo: string",
+ "dataEmissao: string",
+ "latitude: number|null",
+ "longitude: number|null",
+ "revisao: string|null"
+]

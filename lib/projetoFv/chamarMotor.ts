@@ -11,6 +11,7 @@ import { createHash } from "node:crypto";
 import { resolverUrlBaseInterna } from "@/lib/proposalTemplate/chamarGerador";
 import type { CatalogoCompleto } from "./catalogo";
 import { resultadoCalculoSchema, type EntradaCalculo, type ResultadoCalculo } from "./calculo";
+import { ErroPrancha, respostaPranchaSchema, type DocumentoPrancha, type PranchaGerada } from "./prancha";
 import type { DadosProjeto } from "./schema";
 
 export type TipoErroMotor = "validacao" | "auth" | "interno" | "rede" | "metodo" | "formato" | "desconhecido";
@@ -84,4 +85,44 @@ export async function chamarMotorCalculo(entrada: EntradaCalculo, url: string): 
     throw new ErroMotorCalculo("O motor de cálculo devolveu um formato inesperado.", "formato");
   }
   return lido.data;
+}
+
+// ---------------------------------------------------------------------------
+// Prancha (api/projeto-fv-gerar-pdf.py)
+// ---------------------------------------------------------------------------
+
+export function urlGeradorPrancha(headers: Headers): string {
+  const base = process.env.PROJETO_FV_PY_URL || resolverUrlBaseInterna(headers);
+  return `${base.replace(/\/$/, "")}/api/projeto-fv-gerar-pdf`;
+}
+
+export async function chamarGeradorPrancha(entrada: EntradaCalculo, documento: DocumentoPrancha, url: string): Promise<PranchaGerada> {
+  const segredo = process.env.PROPOSAL_PDF_INTERNAL_SECRET;
+  if (!segredo) throw new ErroPrancha("PROPOSAL_PDF_INTERNAL_SECRET não configurado no servidor.", "interno");
+
+  let resposta: Response;
+  try {
+    resposta = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Internal-Secret": segredo },
+      body: JSON.stringify({ entrada, documento }),
+      signal: AbortSignal.timeout(55_000),
+    });
+  } catch (erro) {
+    const detalhe = erro instanceof Error ? erro.message : "falha de rede";
+    throw new ErroPrancha(`Não foi possível contatar o gerador da prancha (${detalhe}).`, "rede");
+  }
+
+  const corpo = await resposta.json().catch(() => null);
+  if (!resposta.ok || !corpo?.sucesso) {
+    throw new ErroPrancha(corpo?.erro ?? `Falha ao gerar a prancha (HTTP ${resposta.status}).`, corpo?.tipo ?? "desconhecido");
+  }
+  const lido = respostaPranchaSchema.safeParse(corpo);
+  if (!lido.success) throw new ErroPrancha("O gerador da prancha devolveu um formato inesperado.", "formato");
+  const pdf = Buffer.from(lido.data.pdfBase64, "base64");
+  if (pdf.subarray(0, 5).toString("latin1") !== "%PDF-" || createHash("sha256").update(pdf).digest("hex") !== lido.data.sha256) {
+    throw new ErroPrancha("O PDF recebido do gerador está corrompido.", "formato");
+  }
+  const { sha256, tamanhoBytes, folhas, nomeArquivo, versaoGerador, resultado } = lido.data;
+  return { pdf, sha256, tamanhoBytes, folhas, nomeArquivo, versaoGerador, resultado };
 }

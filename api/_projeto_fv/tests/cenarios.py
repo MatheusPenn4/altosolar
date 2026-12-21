@@ -1,0 +1,101 @@
+"""Projetos sintéticos para os testes da prancha (dados de equipamento do pré-cadastro)."""
+
+from __future__ import annotations
+
+import copy
+from typing import Any, Optional
+
+from apoio import CASOS, FIXTURES, catalogo, ler_json
+
+SOLIS_7K = "00000000-0000-4000-a000-000000000203"
+SOLIS_10K = "00000000-0000-4000-a000-000000000204"
+GROWATT_8K = "00000000-0000-4000-a000-000000000201"
+HYPONTECH = "00000000-0000-4000-a000-000000000202"
+QUATRO_MPPT = "00000000-0000-4000-a000-000000000299"  # sintético (cópia do Hypontech com 4 MPPT)
+MONO_FN = "00000000-0000-4000-a000-000000000298"  # sintético (F–N)
+DAH_585 = "00000000-0000-4000-a000-000000000103"
+DAH_610 = "00000000-0000-4000-a000-000000000102"
+JINKO_470 = "00000000-0000-4000-a000-000000000101"
+
+PROTECOES = {
+    "disjuntorCcA": 40, "disjuntorCcVcc": 1000, "dpsCcUcpvV": 1000, "dpsCcInKa": 40, "dpsCcImaxKa": 40,
+    "disjuntorCaA": 50, "disjuntorCaKa": 3, "dpsCaUcV": 275, "dpsCaInKa": 20, "dpsCaImaxKa": 40,
+}
+
+
+def equipamentos() -> dict:
+    eq = copy.deepcopy(catalogo())
+    hyp = next(i for i in eq["inversores"] if i["id"] == HYPONTECH)
+    quatro = copy.deepcopy(hyp)
+    quatro.update(id=QUATRO_MPPT, modelo="HPS-TESTE-4MPPT")
+    quatro["mppts"] = quatro["mppts"] + [copy.deepcopy(quatro["mppts"][0])]
+    fn = copy.deepcopy(next(i for i in eq["inversores"] if i["id"] == SOLIS_7K))
+    fn.update(id=MONO_FN, modelo="TESTE-FN", conexaoCa="mono_fn", tensaoCaV=127, correnteCaMaxA=31.5, potenciaCaW=4000,
+              potenciaCaTensaoConexaoW=4000)
+    eq["inversores"] += [quatro, fn]
+    return eq
+
+
+def inversor(eq_id: str, strings: list[Optional[int]], status: str = "novo", modulo: str = DAH_585,
+             fases: Optional[list[str]] = None, i: int = 0, protecoes: Optional[dict] = None, cabos: Optional[dict] = None,
+             distancias: Optional[dict] = None) -> dict[str, Any]:
+    mppts = []
+    for k, n in enumerate(strings):
+        mppts.append({"strings": [] if n is None else [{"id": f"s{i}-{k}", "moduloId": modulo, "modulosEmSerie": n}]})
+    return {
+        "id": f"inv-{i}",
+        "equipamentoId": eq_id,
+        "status": status,
+        "fases": fases or ["F1", "F2"],
+        "mppts": mppts,
+        "protecoes": dict(protecoes or PROTECOES),
+        "cabos": cabos or {"ccMm2": 6, "caInversorQdcaMm2": 10, "caQdcaQdgMm2": 10, "peMm2": 10},
+        "distancias": distancias or {"moduloInversorM": None, "inversorQdgM": None},
+    }
+
+
+def projeto(inversores: list[dict], tipo: str = "novo", ligacao: str = "bifasica", disjuntor: float = 90,
+            titular: str = "Cliente Teste 3") -> dict[str, Any]:
+    dados = copy.deepcopy(ler_json(FIXTURES / CASOS["caso2"]))
+    dados["tipo"] = tipo
+    dados["uc"]["titular"] = titular
+    dados["uc"]["numeroUc"] = "6/12345-6"
+    dados["uc"]["classe"] = "residencial"
+    dados["padrao"]["ligacao"] = ligacao
+    dados["padrao"]["disjuntorGeralA"] = disjuntor
+    dados["padrao"]["ramal"] = {"tipo": "aereo", "bitolaFaseMm2": 16, "bitolaNeutroMm2": 16}
+    for k, inv in enumerate(inversores):
+        inv["id"] = f"inv-{k}"
+        for mi, mp in enumerate(inv["mppts"]):
+            for s in mp["strings"]:
+                s["id"] = f"s{k}-{mi}"
+    dados["inversores"] = inversores
+    if tipo == "ampliacao":
+        dados["ampliacao"]["projetoAnteriorNumero"] = "PFV-2025-0099"
+    return {"dados": dados, "equipamentos": equipamentos()}
+
+
+def documento(revisao: Optional[str] = None) -> dict[str, Any]:
+    return {"codigo": "PFV-2026-0099", "revisao": revisao, "dataEmissao": "2026-12-21", "latitude": -14.89368, "longitude": -57.67117}
+
+
+# Cenários nomeados (também usados para gerar os PDFs de exemplo).
+def cenarios() -> dict[str, dict[str, Any]]:
+    c: dict[str, dict[str, Any]] = {}
+    c["1inv_2strings_novo"] = projeto([inversor(SOLIS_7K, [10, 10])], disjuntor=63)
+    c["2inv_novo"] = projeto([inversor(GROWATT_8K, [9, 9], modulo=JINKO_470), inversor(HYPONTECH, [11, 11, None], modulo=DAH_610)], disjuntor=100)
+    c["3inv_novo"] = projeto(
+        [inversor(SOLIS_7K, [10, 10]), inversor(SOLIS_7K, [10, 10]), inversor(HYPONTECH, [11, 11, 10], modulo=DAH_610)], disjuntor=125)
+    c["1inv_1string"] = projeto([inversor(SOLIS_7K, [8, None])], disjuntor=50)
+    c["1inv_3strings_16mod"] = projeto([inversor(HYPONTECH, [16, 16, 16], modulo=JINKO_470)], disjuntor=100)
+    c["1inv_4mppt"] = projeto([inversor(QUATRO_MPPT, [12, 12, 11, 10])], disjuntor=100)
+    c["2inv_4mppt_16mod"] = projeto([inversor(QUATRO_MPPT, [16, 16, 16, 16], modulo=JINKO_470), inversor(SOLIS_7K, [4, 4])], disjuntor=125)
+    c["3inv_16mod"] = projeto([inversor(HYPONTECH, [16, 16, 16], modulo=JINKO_470) for _ in range(3)], disjuntor=200)
+    c["3inv_4mppt"] = projeto([inversor(QUATRO_MPPT, [13, 13, 13, 13], modulo=JINKO_470) for _ in range(3)], disjuntor=200)
+    c["mono_fn"] = projeto([inversor(MONO_FN, [6, 6], fases=["F1", "N"])], ligacao="monofasica", disjuntor=63)
+    c["ampliacao_mista"] = projeto(
+        [inversor(SOLIS_7K, [10, 10], status="existente"), inversor(MONO_FN, [6, None], fases=["F2", "N"])], tipo="ampliacao")
+    c["dados_faltando"] = projeto(
+        [inversor(SOLIS_7K, [10, 10], protecoes={**PROTECOES, "dpsCcInKa": None, "disjuntorCaKa": None},
+                  distancias={"moduloInversorM": 30, "inversorQdgM": 25})])
+    return c

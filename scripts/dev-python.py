@@ -23,6 +23,7 @@ from pathlib import Path
 RAIZ = Path(__file__).resolve().parents[1]
 FUNCOES = {
     "/api/projeto-fv-calcular": RAIZ / "api" / "projeto-fv-calcular.py",
+    "/api/projeto-fv-gerar-pdf": RAIZ / "api" / "projeto-fv-gerar-pdf.py",
     "/api/gerar-proposta-pdf": RAIZ / "api" / "gerar-proposta-pdf.py",
 }
 

@@ -85,6 +85,7 @@
  "dados.padrao.ramal: object",
  "dados.padrao.tensao: enum(127/220)",
  "dados.padrao: object",
+ "dados.premissas.quedaAlertaCaPct: number",
  "dados.premissas.quedaAlertaCcPct: number",
  "dados.premissas.quedaMaxCaPct: number",
  "dados.premissas.quedaMaxCcPct: number",

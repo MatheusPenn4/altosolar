@@ -1,7 +1,7 @@
 # Módulo "Projeto Fotovoltaico": plano (Fase 0)
 
 > Status: **plano aprovado**. As decisões sobre as perguntas da seção 10 estão registradas na seção 11.
-> Fase 1 (dados) aprovada. Fase 2 (motor de cálculo e verificações) concluída; aguardando o ok para a Fase 3.
+> Fases 1 (dados) e 2 (motor de cálculo) aprovadas. Fase 3 (prancha, prévia e emissão) concluída; aguardando o ok para a Fase 4.
 > Branch de trabalho: `claude/awesome-ride-3c0qbq`.
 
 ---
@@ -293,3 +293,16 @@ Estas mudam o resultado. Entre parênteses está o que farei se você não se op
 - **Q7. IA (Fase 6):** usar o gerenciador de IA existente, com o provedor da extração **configurável (Anthropic ou Gemini)**, para comparar os dois no formulário da Rosilene.
 - **Q8. Trifásico:** F3 em magenta `#C2185B`; Iz pela coluna B1 de 3 condutores carregados da NBR 5410 (15,5 / 21 / 28 / 36 / 50 / 68 / 89 / 110 A).
 - **Q9. Permissões:** todos os usuários ativos criam e editam projetos. Criar, editar e desativar equipamentos: **só administradores** (`profiles.is_admin`). Toda alteração no cadastro de equipamentos fica no histórico (`audit_logs`: quem, quando, o que mudou).
+
+## 12. Ajustes aprovados na Fase 2 e regras da Fase 3
+
+- **Queda de tensão CC:** até 1 % OK, de 1 a 3 % ATENÇÃO, acima de 3 % ERRO.
+- **Queda de tensão CA (inversor → QDG):** limite de alerta configurável (padrão 3 %). De 2 a 3 % ATENÇÃO; acima de 3 % ERRO, com o aviso de que a tensão no inversor pode passar de 1,1 pu.
+- **Kit padrão de proteções** (`pv_configuracoes.kit_protecoes`, migration `0010`): só administradores alteram, em Configurações → Projeto FV. Ele preenche apenas os campos vazios de um inversor **novo** incluído no projeto. Valores iniciais: DPS CC 1000 V / 40 kA / 40 kA; DPS CA 275 V / 20 kA / 40 kA; disjuntor CA 3 kA; disjuntor CC 1000 Vcc.
+- **A prancha nunca escreve "ERRO" nem "ATENÇÃO".** O quadro de dimensionamento mostra os valores e põe ✓ só nos itens aprovados pelo cálculo. Os itens com erro ou atenção aparecem só com o valor. Os alertas ficam no painel.
+- **Emitir com ERRO em aberto** pede a confirmação "Emitir mesmo assim". A revisão grava `confirmado_com_erros` e `gerado_por`.
+- **Prévia:** gerada na hora, não é guardada, leva a marca "PRÉVIA – SEM VALOR PARA PROTOCOLO" na margem e "PRÉVIA" no campo de revisão.
+- **Fica para a Fase 4:** o mapa do croqui. Até lá, o quadro do croqui mostra o marcador, o norte e os dados de localização.
+- **Fica para a Fase 5:** ligação trifásica, strings em paralelo, mais de 3 inversores e mureta. Nesses casos a prancha hoje recusa com a mensagem "ainda não suportado" em vez de desenhar algo errado. A ampliação já sai desenhada (arranjos marcados "existente" e "ampliação"); o acabamento com o existente em cinza também fica para a Fase 5.
+- **Opcional adiado:** dividir a distância "inversor → QDG" em dois trechos, com bitolas diferentes.
+- **Pacote Python medido:** `api/_projeto_fv` tem cerca de 2,2 MB (1,9 MB são as fontes DejaVu); o reportlab tem cerca de 7 MB.

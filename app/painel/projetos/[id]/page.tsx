@@ -4,7 +4,7 @@ import { ArrowLeft } from "lucide-react";
 import { lerUltimaVerificacao } from "@/lib/projetoFv/calculo";
 import { hashEntrada, montarEntradaCalculo } from "@/lib/projetoFv/chamarMotor";
 import { lerDadosProjeto } from "@/lib/projetoFv/schema";
-import { carregarCatalogo, usuarioAtual } from "@/lib/projetoFv/servidor";
+import { carregarCatalogo, carregarKitProtecoes, usuarioAtual } from "@/lib/projetoFv/servidor";
 import { EditorProjeto } from "../_components/EditorProjeto";
 
 export const metadata = { title: "Projeto FV" };
@@ -14,14 +14,19 @@ export default async function ProjetoPage({ params }: { params: Promise<{ id: st
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const { supabase } = await usuarioAtual();
 
-  const [{ data: projeto }, catalogo, { data: revisoes }] = await Promise.all([
+  const [{ data: projeto }, catalogo, { data: revisoes }, kitProtecoes] = await Promise.all([
     supabase
       .from("pv_projetos")
       .select("id, codigo, client_id, proposal_id, status, dados, ultima_verificacao, updated_at, clients(nome_razao_social)")
       .eq("id", id)
       .single(),
     carregarCatalogo(supabase),
-    supabase.from("pv_projeto_revisoes").select("revisao").eq("projeto_id", id).order("revisao", { ascending: false }).limit(1),
+    supabase
+      .from("pv_projeto_revisoes")
+      .select("revisao, gerado_em, confirmado_com_erros, nome_arquivo, profiles(nome)")
+      .eq("projeto_id", id)
+      .order("revisao", { ascending: false }),
+    carregarKitProtecoes(supabase),
   ]);
   if (!projeto) notFound();
 
@@ -52,6 +57,17 @@ export default async function ProjetoPage({ params }: { params: Promise<{ id: st
         catalogo={catalogo}
         verificacaoInicial={verificacao}
         verificacaoEmDia={verificacaoEmDia}
+        kitProtecoes={kitProtecoes}
+        revisoes={(revisoes ?? []).map((r) => {
+          const perfil = (Array.isArray(r.profiles) ? r.profiles[0] : r.profiles) as { nome: string } | null;
+          return {
+            revisao: r.revisao,
+            geradoEm: r.gerado_em,
+            geradoPor: perfil?.nome || null,
+            confirmadoComErros: r.confirmado_com_erros,
+            nomeArquivo: r.nome_arquivo,
+          };
+        })}
       />
     </div>
   );

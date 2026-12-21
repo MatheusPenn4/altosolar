@@ -4,10 +4,11 @@ import { cn } from "@/lib/utils";
 const ITENS = [
   { chave: "geral" as const, href: "/painel/configuracoes", label: "Geral" },
   { chave: "ia" as const, href: "/painel/configuracoes/inteligencia-artificial", label: "Inteligência Artificial" },
+  { chave: "projeto-fv" as const, href: "/painel/configuracoes/projeto-fv", label: "Projeto FV" },
 ];
 
 /** Mesmo padrão visual dos pills de filtro usados em app/painel/propostas/page.tsx. */
-export function SubNavConfiguracoes({ ativo }: { ativo: "geral" | "ia" }) {
+export function SubNavConfiguracoes({ ativo }: { ativo: (typeof ITENS)[number]["chave"] }) {
   return (
     <nav className="flex gap-2">
       {ITENS.map((item) => (

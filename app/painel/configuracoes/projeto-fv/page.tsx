@@ -1,0 +1,37 @@
+import { Card, CardHeader } from "@/app/painel/_components/ui/Card";
+import { SubNavConfiguracoes } from "@/app/painel/configuracoes/_components/SubNavConfiguracoes";
+import { carregarKitProtecoes, usuarioAtual } from "@/lib/projetoFv/servidor";
+import { KitProtecoesForm } from "./_components/KitProtecoesForm";
+
+export const metadata = { title: "Configurações · Projeto FV" };
+
+export default async function ConfiguracoesProjetoFvPage() {
+  const { supabase, admin } = await usuarioAtual();
+  const kit = await carregarKitProtecoes(supabase);
+
+  return (
+    <div className="flex flex-col gap-6">
+      <div>
+        <h1 className="text-2xl font-semibold text-slate-900">Configurações</h1>
+        <p className="text-sm text-slate-500">Padrões usados nos projetos fotovoltaicos.</p>
+      </div>
+      <SubNavConfiguracoes ativo="projeto-fv" />
+      <Card>
+        <CardHeader
+          title="Kit padrão de proteções"
+          description="Preenche estes campos quando um inversor NOVO é incluído num projeto (os existentes ficam com o que for informado). Os valores continuam editáveis em cada projeto. O cálculo não sugere DPS nem capacidade de interrupção: eles vêm do componente que a empresa compra."
+        />
+        {kit ? (
+          <>
+            {!admin && <p className="mb-4 text-sm text-slate-500">Somente administradores podem alterar o kit.</p>}
+            <KitProtecoesForm inicial={kit} podeEditar={admin} />
+          </>
+        ) : (
+          <p className="text-sm text-amber-800">
+            O kit ainda não está disponível: aplique a migration <code>0010_projeto_fv_kit_protecoes.sql</code> no Supabase.
+          </p>
+        )}
+      </Card>
+    </div>
+  );
+}

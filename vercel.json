@@ -7,6 +7,10 @@
     "api/projeto-fv-calcular.py": {
       "maxDuration": 30,
       "includeFiles": "api/_projeto_fv/**"
+    },
+    "api/projeto-fv-gerar-pdf.py": {
+      "maxDuration": 60,
+      "includeFiles": "api/_projeto_fv/**"
     }
   }
 }

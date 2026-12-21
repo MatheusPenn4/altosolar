@@ -14,8 +14,9 @@ const PREMISSAS: { chave: keyof DadosProjeto["premissas"]; label: string; unidad
   { chave: "tCelMaxC", label: "Temperatura máxima da célula", unidade: "°C" },
   { chave: "rhoCu", label: "Resistividade do cobre", unidade: "Ω·mm²/m" },
   { chave: "quedaMaxCcPct", label: "Queda de tensão máxima CC", unidade: "%" },
-  { chave: "quedaAlertaCcPct", label: "Queda CC — limite de alerta", unidade: "%" },
+  { chave: "quedaAlertaCcPct", label: "Queda CC — acima disto é erro", unidade: "%" },
   { chave: "quedaMaxCaPct", label: "Queda de tensão máxima CA", unidade: "%" },
+  { chave: "quedaAlertaCaPct", label: "Queda CA — acima disto é erro", unidade: "%" },
 ];
 
 export function EtapaDemais({ dados, alterar }: { dados: DadosProjeto; alterar: Alterar }) {

@@ -191,6 +191,7 @@ export const dadosProjetoSchema = z.object({
     quedaMaxCcPct: z.number().finite().positive(),
     quedaAlertaCcPct: z.number().finite().positive(),
     quedaMaxCaPct: z.number().finite().positive(),
+    quedaAlertaCaPct: z.number().finite().positive(),
   }),
 
   /** Data que sai no carimbo (YYYY-MM-DD). A revisão (R00, R01…) é controlada na emissão. */
@@ -226,6 +227,7 @@ export const PREMISSAS_PADRAO: DadosProjeto["premissas"] = {
   quedaMaxCcPct: 1,
   quedaAlertaCcPct: 3,
   quedaMaxCaPct: 2,
+  quedaAlertaCaPct: 3,
 };
 
 export function novoId(): string {

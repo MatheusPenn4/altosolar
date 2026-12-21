@@ -173,6 +173,7 @@ class Premissas(_Modelo):
     queda_max_cc_pct: Annotated[float, Field(gt=0)]
     queda_alerta_cc_pct: Annotated[float, Field(gt=0)]
     queda_max_ca_pct: Annotated[float, Field(gt=0)]
+    queda_alerta_ca_pct: Annotated[float, Field(gt=0)]
 
 
 class SugestaoProposta(_Modelo):
@@ -361,3 +362,29 @@ def assinatura_json_schema(schema: dict) -> list[str]:
 
 def assinatura_entrada() -> list[str]:
     return assinatura_json_schema(EntradaCalculo.model_json_schema(by_alias=True, mode="validation"))
+
+
+# ---------------------------------------------------------------------------
+# Pedido da prancha (entrada do cálculo + dados do documento)
+# ---------------------------------------------------------------------------
+
+
+class DocumentoPrancha(_Modelo):
+    """O que a prancha precisa além da entrada do cálculo (espelho de `documentoPranchaSchema`)."""
+
+    codigo: str
+    # None = prévia (sem revisão); "R00", "R01"… na emissão.
+    revisao: Optional[Annotated[str, Field(pattern=r"^R\d{2}$")]]
+    data_emissao: Annotated[str, Field(pattern=r"^\d{4}-\d{2}-\d{2}$")]
+    # Calculadas no servidor Node a partir das coordenadas UTM (lib/projetoFv/geo.ts).
+    latitude: Optional[Annotated[float, Field(ge=-90, le=90)]]
+    longitude: Optional[Annotated[float, Field(ge=-180, le=180)]]
+
+
+class PedidoPrancha(_Modelo):
+    entrada: EntradaCalculo
+    documento: DocumentoPrancha
+
+
+def assinatura_documento() -> list[str]:
+    return assinatura_json_schema(DocumentoPrancha.model_json_schema(by_alias=True, mode="validation"))

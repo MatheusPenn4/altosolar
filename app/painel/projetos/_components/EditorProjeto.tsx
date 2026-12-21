@@ -12,6 +12,7 @@ import { rotuloRevisao } from "@/lib/projetoFv/codigo";
 import { ETAPAS, pendenciasDoProjeto, pendenciasPorEtapa, type ChaveEtapa } from "@/lib/projetoFv/pendencias";
 import { dadosProjetoSchema, type DadosProjeto } from "@/lib/projetoFv/schema";
 import { ultimaVerificacaoSchema, type UltimaVerificacao } from "@/lib/projetoFv/calculo";
+import type { KitProtecoes } from "@/lib/projetoFv/kit";
 import { arquivarProjetoAction, salvarDadosProjetoAction } from "../actions";
 import { ListaPendencias } from "./editor/comuns";
 import { EtapaCliente, EtapaLocalizacao, EtapaPadrao, EtapaTipo } from "./editor/EtapasDados";
@@ -19,6 +20,7 @@ import { EtapaGeracao } from "./editor/EtapaGeracao";
 import { EtapaProtecoes } from "./editor/EtapaProtecoes";
 import { EtapaDemais } from "./editor/EtapaDemais";
 import { AlertasCalculo, EtapaVerificacoes, type EstadoVerificacao } from "./editor/Verificacoes";
+import { EtapaPrancha, type RevisaoEmitida } from "./editor/EtapaPrancha";
 
 export interface ProjetoCabecalho {
   id: string;
@@ -33,8 +35,8 @@ export interface ProjetoCabecalho {
 type EstadoSalvamento = { tipo: "salvo"; em: string } | { tipo: "pendente" } | { tipo: "salvando" } | { tipo: "erro"; mensagem: string };
 
 const ESPERA_AUTOSALVAR_MS = 1200;
-type Aba = ChaveEtapa | "verificacoes";
-const ABAS: Aba[] = [...ETAPAS.map((e) => e.chave), "verificacoes"];
+type Aba = ChaveEtapa | "verificacoes" | "prancha";
+const ABAS: Aba[] = [...ETAPAS.map((e) => e.chave), "verificacoes", "prancha"];
 type RespostaSalvar = { sucesso: true; salvoEm: string } | { sucesso: false; erro: string };
 const horario = (iso: string) =>
   new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Cuiaba", hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
@@ -52,6 +54,8 @@ export function EditorProjeto({
   catalogo: catalogoCompleto,
   verificacaoInicial,
   verificacaoEmDia,
+  kitProtecoes,
+  revisoes,
 }: {
   projeto: ProjetoCabecalho;
   dadosIniciais: DadosProjeto;
@@ -60,6 +64,9 @@ export function EditorProjeto({
   verificacaoInicial: UltimaVerificacao | null;
   /** A verificação guardada foi feita com os dados e equipamentos atuais. */
   verificacaoEmDia: boolean;
+  /** Preenche DPS e capacidade de interrupção dos inversores novos (null = sem kit). */
+  kitProtecoes: KitProtecoes | null;
+  revisoes: RevisaoEmitida[];
 }) {
   const router = useRouter();
   const catalogo = useMemo(() => montarCatalogo(catalogoCompleto), [catalogoCompleto]);
@@ -138,26 +145,30 @@ export function EditorProjeto({
     return fila.current;
   }
 
-  // O cálculo usa o que está salvo: grava agora o que ainda estiver esperando o salvamento automático.
+  /** O cálculo e a prancha usam o que está salvo: grava agora o que ainda espera o salvamento automático. */
+  async function salvarPendentes(): Promise<string | null> {
+    const serializado = JSON.stringify(dados);
+    if (!somenteLeitura && !bloqueadoPorLeitura && serializado !== ultimoSalvo.current) {
+      const validacao = dadosProjetoSchema.safeParse(dados);
+      if (!validacao.success) return "Há um valor inválido no projeto; corrija-o primeiro.";
+      if (temporizador.current) clearTimeout(temporizador.current);
+      temporizador.current = null;
+      enfileirarSalvamento(validacao.data, serializado, versao.current);
+    }
+    await fila.current;
+    if (!somenteLeitura && serializado !== ultimoSalvo.current) return "As alterações não foram salvas. Tente de novo.";
+    return null;
+  }
+
   async function verificar() {
     if (verificando) return;
     setVerificando(true);
     setErroVerificacao(null);
     try {
       const serializado = JSON.stringify(dados);
-      if (!somenteLeitura && !bloqueadoPorLeitura && serializado !== ultimoSalvo.current) {
-        const validacao = dadosProjetoSchema.safeParse(dados);
-        if (!validacao.success) {
-          setErroVerificacao("há um valor inválido no projeto; corrija-o primeiro.");
-          return;
-        }
-        if (temporizador.current) clearTimeout(temporizador.current);
-        temporizador.current = null;
-        enfileirarSalvamento(validacao.data, serializado, versao.current);
-      }
-      await fila.current;
-      if (!somenteLeitura && serializado !== ultimoSalvo.current) {
-        setErroVerificacao("as alterações não foram salvas. Tente de novo.");
+      const falha = await salvarPendentes();
+      if (falha) {
+        setErroVerificacao(falha.charAt(0).toLowerCase() + falha.slice(1));
         return;
       }
       const resposta = await fetch(`/api/projetos-fv/${projeto.id}/verificar`, { method: "POST" }).catch(() => null);
@@ -308,28 +319,49 @@ export function EditorProjeto({
               <Check className={cn("h-4 w-4", etapa === "verificacoes" ? "text-white" : "text-emerald-600")} />
             )}
           </button>
-          <div className="mt-3 rounded-lg border border-dashed border-slate-300 p-3 text-xs text-slate-500">
-            <p className="flex items-center gap-1.5 font-medium text-slate-700">
-              <FileText className="h-4 w-4" /> Prancha
-            </p>
-            <p className="mt-1">
-              {totalBloqueios > 0 ? `${totalBloqueios} pendência(s) para emitir.` : "Dados completos."} A prévia e a emissão da prancha chegam
-              nas próximas fases.
-            </p>
-          </div>
+          <button
+            type="button"
+            onClick={() => setEtapa("prancha")}
+            className={cn(
+              "flex items-center gap-2 rounded-lg border px-3 py-2 text-left text-sm",
+              etapa === "prancha" ? "border-brand-blue bg-brand-blue text-white" : "border-slate-200 text-slate-700 hover:bg-slate-100"
+            )}
+          >
+            <FileText className={cn("h-4 w-4", etapa === "prancha" ? "text-white" : "text-slate-500")} />
+            <span className="flex-1">Prancha</span>
+            {totalBloqueios > 0 && (
+              <span
+                className={cn("rounded-full px-1.5 text-xs font-medium", etapa === "prancha" ? "bg-white/20 text-white" : "bg-amber-100 text-amber-800")}
+                title={`${totalBloqueios} pendência(s) para emitir`}
+              >
+                {totalBloqueios}
+              </span>
+            )}
+          </button>
         </nav>
 
         <fieldset disabled={somenteLeitura} className="flex min-w-0 flex-col gap-4">
-          {etapa !== "verificacoes" && <ListaPendencias pendencias={porEtapa[etapa]} />}
-          {etapa !== "verificacoes" && <AlertasCalculo estado={estadoVerificacao} etapa={etapa} />}
+          {etapa !== "verificacoes" && etapa !== "prancha" && <ListaPendencias pendencias={porEtapa[etapa]} />}
+          {etapa !== "verificacoes" && etapa !== "prancha" && <AlertasCalculo estado={estadoVerificacao} etapa={etapa} />}
           {etapa === "cliente" && <EtapaCliente {...props} clienteId={projeto.clienteId} clienteNome={projeto.clienteNome} />}
           {etapa === "localizacao" && <EtapaLocalizacao {...props} />}
           {etapa === "padrao" && <EtapaPadrao {...props} />}
           {etapa === "tipo" && <EtapaTipo {...props} />}
-          {etapa === "geracao" && <EtapaGeracao {...props} catalogo={catalogo} />}
+          {etapa === "geracao" && <EtapaGeracao {...props} catalogo={catalogo} kit={kitProtecoes} />}
           {etapa === "protecoes" && <EtapaProtecoes {...props} catalogo={catalogo} resultado={verificacao?.resultado ?? null} />}
           {etapa === "demais" && <EtapaDemais {...props} />}
           {etapa === "verificacoes" && <EtapaVerificacoes estado={estadoVerificacao} onVerificar={() => void verificar()} irPara={setEtapa} />}
+          {etapa === "prancha" && (
+            <EtapaPrancha
+              projetoId={projeto.id}
+              codigo={projeto.codigo}
+              revisoes={revisoes}
+              bloqueios={totalBloqueios}
+              somenteLeitura={somenteLeitura}
+              salvarPendentes={salvarPendentes}
+              aoEmitir={() => router.refresh()}
+            />
+          )}
           <div className="flex justify-between">
             <Button variant="ghost" disabled={etapa === ABAS[0]} onClick={() => setEtapa(ABAS[Math.max(0, ABAS.indexOf(etapa) - 1)])}>
               ← Anterior

@@ -9,6 +9,7 @@ import { LABEL_CONEXAO_CA, type ConexaoCa } from "@/lib/projetoFv/equipamentos";
 import { formatarNumeroBR } from "@/lib/projetoFv/numero";
 import { fasesPermitidas, resumoGeracao, type Catalogo, type EquipamentoResumo } from "@/lib/projetoFv/pendencias";
 import { novaString, novoInversor, novoId, type DadosProjeto, type Fase, type InversorProjeto } from "@/lib/projetoFv/schema";
+import { aplicarKitSeNovo, type KitProtecoes } from "@/lib/projetoFv/kit";
 import { Campo, CampoGrupo, Opcoes, Secao, type Alterar } from "./comuns";
 
 const FASES_PADRAO: Record<ConexaoCa, Fase[]> = {
@@ -62,7 +63,24 @@ function kw(w: number) {
   return formatarNumeroBR(w / 1000, 2);
 }
 
-export function EtapaGeracao({ dados, alterar, catalogo }: { dados: DadosProjeto; alterar: Alterar; catalogo: Catalogo }) {
+export function EtapaGeracao({
+  dados,
+  alterar,
+  catalogo,
+  kit,
+}: {
+  dados: DadosProjeto;
+  alterar: Alterar;
+  catalogo: Catalogo;
+  kit: KitProtecoes | null;
+}) {
+  /** Inversor novo já com o kit padrão de proteções nos campos vazios. */
+  const inversorNovo = () => {
+    const inv = novoInversor("novo");
+    aplicarKitSeNovo(inv, kit);
+    return inv;
+  };
+
   const todos = [...catalogo.values()].sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
   const inversores = todos.filter((e) => e.tipo === "inversor");
   const modulos = todos.filter((e) => e.tipo === "modulo");
@@ -100,7 +118,7 @@ export function EtapaGeracao({ dados, alterar, catalogo }: { dados: DadosProjeto
                     onClick={() => {
                       const id = it.sugestao!.equipamentoId;
                       alterar((d) => {
-                        const inv = novoInversor("novo");
+                        const inv = inversorNovo();
                         aplicarEquipamento(inv, id, catalogo);
                         d.inversores.push(inv);
                       });
@@ -166,7 +184,12 @@ export function EtapaGeracao({ dados, alterar, catalogo }: { dados: DadosProjeto
               <CampoGrupo label="Situação">
                 <Opcoes
                   valor={inv.status}
-                  onValor={(v) => alterar((d) => void (d.inversores[idx].status = v))}
+                  onValor={(v) =>
+                    alterar((d) => {
+                      d.inversores[idx].status = v;
+                      aplicarKitSeNovo(d.inversores[idx], kit);
+                    })
+                  }
                   opcoes={[
                     { valor: "novo", label: "Novo" },
                     { valor: "existente", label: "Existente", desabilitado: !ampliacao && inv.status !== "existente" },
@@ -280,7 +303,7 @@ export function EtapaGeracao({ dados, alterar, catalogo }: { dados: DadosProjeto
       })}
 
       <div>
-        <Button variant="outline" onClick={() => alterar((d) => void d.inversores.push(novoInversor("novo")))}>
+        <Button variant="outline" onClick={() => alterar((d) => void d.inversores.push(inversorNovo()))}>
           <Plus className="h-4 w-4" /> Adicionar inversor
         </Button>
       </div>

@@ -290,12 +290,19 @@ def test_queda_cc(caso2):
     assert status_de(rodar(caso2), "queda_cc", "INV-3") == {"erro"}
 
 
-def test_queda_ca_acima_do_limite_e_atencao(caso2):
+def test_queda_ca(caso2):
+    # 45,5 A a 220 V com 10 mm²: 22 m ≈ 1,97 %; 30 m ≈ 2,7 %; 40 m ≈ 3,6 %.
     inv = caso2["dados"]["inversores"][2]
+    inv["distancias"]["inversorQdgM"] = 22
+    assert status_de(rodar(caso2), "queda_ca", "INV-3") == {"ok"}
     inv["distancias"]["inversorQdgM"] = 30
     r = rodar(caso2)
     assert status_de(r, "queda_ca", "INV-3") == {"atencao"}
-    assert r["inversores"][2]["ca"]["quedaPct"] > 2
+    assert 2 < r["inversores"][2]["ca"]["quedaPct"] < 3
+    inv["distancias"]["inversorQdgM"] = 40
+    r = rodar(caso2)
+    assert status_de(r, "queda_ca", "INV-3") == {"erro"}
+    assert "1,1 pu" in mensagens(r, "queda_ca")
 
 
 def test_pe_menor_que_o_exigido_e_erro(caso1):

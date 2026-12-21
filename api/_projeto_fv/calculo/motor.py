@@ -31,7 +31,7 @@ from typing import Any, Optional
 from contrato import DadosProjeto, EntradaCalculo, Inversor, InversorProjeto, Modulo
 from calculo import tabelas as T
 
-VERSAO_MOTOR = "1.0.0"
+VERSAO_MOTOR = "1.1.0"
 
 OK, ATENCAO, ERRO = "ok", "atencao", "erro"
 _PESO = {OK: 0, ATENCAO: 1, ERRO: 2}
@@ -643,9 +643,14 @@ class Motor:
                            f"{rot}: distância inversor → QDG não informada; comprimento máximo com {br(s_min, 0)} mm² para "
                            f"{br(p.queda_max_ca_pct, 0)} % a {br(corrente_ca)} A: {br(lmax_ca, 0)} m.", lmaxM=lmax_ca, secaoMm2=s_min)
             elif queda_ca > p.queda_max_ca_pct + 1e-9:
-                self.v.add("queda_ca", ATENCAO, "protecoes", rot, "Queda de tensão CA",
-                           f"{rot}: queda CA de {br(queda_ca, 2)} % em {br(l_ca, 0)} m com {br(s_min, 0)} mm², acima de {br(p.queda_max_ca_pct, 0)} % "
-                           f"(máx. {br(lmax_ca, 0)} m).", quedaPct=queda_ca, lmaxM=lmax_ca, secaoMm2=s_min)
+                # Na geração, a queda vira elevação de tensão no inversor, que desliga em 1,1 pu.
+                status = ERRO if queda_ca > p.queda_alerta_ca_pct + 1e-9 else ATENCAO
+                limite = p.queda_alerta_ca_pct if status == ERRO else p.queda_max_ca_pct
+                self.v.add("queda_ca", status, "protecoes", rot, "Queda de tensão CA",
+                           f"{rot}: queda CA de {br(queda_ca, 2)} % em {br(l_ca, 0)} m com {br(s_min, 0)} mm², acima de {br(limite, 0)} % "
+                           f"(máx. {br(lmax_ca, 0)} m para {br(p.queda_max_ca_pct, 0)} %). Na geração a queda vira elevação de tensão "
+                           "no inversor, que desliga acima de 1,1 pu: aumente a seção do cabo.",
+                           quedaPct=queda_ca, lmaxM=lmax_ca, secaoMm2=s_min)
             else:
                 self.v.add("queda_ca", OK, "protecoes", rot, "Queda de tensão CA",
                            f"{rot}: queda CA de {br(queda_ca, 2)} % em {br(l_ca, 0)} m com {br(s_min, 0)} mm².",

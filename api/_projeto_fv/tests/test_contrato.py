@@ -39,3 +39,10 @@ def test_numero_negativo_e_recusado():
     entrada["dados"]["padrao"]["disjuntorGeralA"] = -63
     with pytest.raises(ValidationError):
         EntradaCalculo.model_validate(entrada)
+
+
+def test_assinatura_do_documento_da_prancha_igual_a_do_zod():
+    from contrato import assinatura_documento
+
+    # O Vitest confere `documentoPranchaSchema` contra o mesmo arquivo.
+    assert assinatura_documento() == ler_json(PACOTE / "contrato_assinatura_documento.json")

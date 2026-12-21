@@ -61,7 +61,8 @@
     "rhoCu": 0.0216,
     "quedaMaxCcPct": 1,
     "quedaAlertaCcPct": 3,
-    "quedaMaxCaPct": 2
+    "quedaMaxCaPct": 2,
+    "quedaAlertaCaPct": 3
   },
   "dataProjeto": "2026-11-16",
   "observacoes": "",
