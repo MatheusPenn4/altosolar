@@ -1,5 +1,7 @@
 "use client";
 
+import type { InversorCalculado, ResultadoCalculo, ValorAdotado } from "@/lib/projetoFv/calculo";
+import { formatarNumeroBR } from "@/lib/projetoFv/numero";
 import type { Catalogo } from "@/lib/projetoFv/pendencias";
 import type { CabosInversor, DadosProjeto, InversorProjeto, ProtecoesInversor } from "@/lib/projetoFv/schema";
 import { CampoNum, Secao, type Alterar } from "./comuns";
@@ -32,7 +34,24 @@ const CABOS: CampoCabo[] = [
 
 const SUGERIDO = "sugerido pelo cálculo";
 
-export function EtapaProtecoes({ dados, alterar, catalogo }: { dados: DadosProjeto; alterar: Alterar; catalogo: Catalogo }) {
+/** Texto do campo vazio: o valor que o cálculo adota quando o usuário não informa. */
+function dicaVazio(v: ValorAdotado | undefined): string {
+  if (!v) return SUGERIDO;
+  if (v.sugerido != null) return `sugerido: ${formatarNumeroBR(v.sugerido)}`;
+  return "informe (dado do componente)";
+}
+
+export function EtapaProtecoes({
+  dados,
+  alterar,
+  catalogo,
+  resultado,
+}: {
+  dados: DadosProjeto;
+  alterar: Alterar;
+  catalogo: Catalogo;
+  resultado: ResultadoCalculo | null;
+}) {
   if (dados.inversores.length === 0) {
     return (
       <Secao titulo="Proteções e cabos">
@@ -53,11 +72,15 @@ export function EtapaProtecoes({ dados, alterar, catalogo }: { dados: DadosProje
     <div className="flex flex-col gap-4">
       <p className="rounded-lg bg-slate-50 px-4 py-3 text-sm text-slate-600">
         Deixe um campo em branco para usar o valor <strong>{SUGERIDO}</strong>. Preencha só o que for diferente (por exemplo, o que já está
-        instalado numa ampliação). O valor sugerido e a conferência de cada item aparecem quando o cálculo estiver pronto.
+        instalado numa ampliação). {resultado
+          ? "Os valores sugeridos vêm da última verificação; verifique de novo depois de mudar a geração."
+          : "Os valores sugeridos aparecem depois da primeira verificação (etapa Verificações)."}
       </p>
       {dados.inversores.map((inv, idx) => {
         const eq = inv.equipamentoId ? catalogo.get(inv.equipamentoId) : undefined;
         const s = set(idx);
+        const calc: InversorCalculado | undefined = resultado?.inversores.find((x) => x.id === inv.id);
+        const lmaxCc = calc?.mppts.flatMap((m) => m.strings).reduce<number | null>((min, x) => (x.lmaxCcM == null ? min : min == null ? x.lmaxCcM : Math.min(min, x.lmaxCcM)), null);
         return (
           <Secao
             key={inv.id}
@@ -66,17 +89,17 @@ export function EtapaProtecoes({ dados, alterar, catalogo }: { dados: DadosProje
           >
             <Grupo titulo="String box (CC)">
               {STRING_BOX.map((c) => (
-                <CampoNum key={c.chave} label={c.label} unidade={c.unidade} valor={inv.protecoes[c.chave]} onValor={s("protecoes", c.chave)} placeholder={SUGERIDO} />
+                <CampoNum key={c.chave} label={c.label} unidade={c.unidade} valor={inv.protecoes[c.chave]} onValor={s("protecoes", c.chave)} placeholder={dicaVazio(calc?.protecoes[c.chave])} />
               ))}
             </Grupo>
             <Grupo titulo="Quadro CA (QDCA)">
               {QDCA.map((c) => (
-                <CampoNum key={c.chave} label={c.label} unidade={c.unidade} valor={inv.protecoes[c.chave]} onValor={s("protecoes", c.chave)} placeholder={SUGERIDO} />
+                <CampoNum key={c.chave} label={c.label} unidade={c.unidade} valor={inv.protecoes[c.chave]} onValor={s("protecoes", c.chave)} placeholder={dicaVazio(calc?.protecoes[c.chave])} />
               ))}
             </Grupo>
             <Grupo titulo="Cabos">
               {CABOS.map((c) => (
-                <CampoNum key={c.chave} label={c.label} unidade="mm²" dica={c.dica} valor={inv.cabos[c.chave]} onValor={s("cabos", c.chave)} placeholder={SUGERIDO} />
+                <CampoNum key={c.chave} label={c.label} unidade="mm²" dica={c.dica} valor={inv.cabos[c.chave]} onValor={s("cabos", c.chave)} placeholder={dicaVazio(calc?.cabos[c.chave])} />
               ))}
             </Grupo>
             <Grupo titulo="Distâncias (para a queda de tensão)">
@@ -86,6 +109,7 @@ export function EtapaProtecoes({ dados, alterar, catalogo }: { dados: DadosProje
                 valor={inv.distancias.moduloInversorM}
                 onValor={s("distancias", "moduloInversorM")}
                 placeholder="não informada"
+                dica={lmaxCc != null ? `Máximo ${formatarNumeroBR(lmaxCc)} m para ${formatarNumeroBR(dados.premissas.quedaMaxCcPct)} % de queda.` : undefined}
               />
               <CampoNum
                 label="Inversor → QDG"
@@ -93,6 +117,7 @@ export function EtapaProtecoes({ dados, alterar, catalogo }: { dados: DadosProje
                 valor={inv.distancias.inversorQdgM}
                 onValor={s("distancias", "inversorQdgM")}
                 placeholder="não informada"
+                dica={calc?.ca.lmaxM != null ? `Máximo ${formatarNumeroBR(calc.ca.lmaxM)} m para ${formatarNumeroBR(dados.premissas.quedaMaxCaPct)} % de queda.` : undefined}
               />
             </Grupo>
           </Secao>

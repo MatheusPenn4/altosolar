@@ -21,6 +21,8 @@ interface Linha {
   updated_at: string;
   dados: { uc?: { titular?: string; municipio?: string } } | null;
   clients: { nome_razao_social: string } | null;
+  /** Contagem da última verificação do cálculo (só o resumo, não o resultado inteiro). */
+  contagem: { ok?: number; atencao?: number; erro?: number } | null;
 }
 
 const fmtData = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Cuiaba", dateStyle: "short", timeStyle: "short" });
@@ -32,7 +34,7 @@ export default async function ProjetosPage({ searchParams }: { searchParams: Pro
 
   let query = supabase
     .from("pv_projetos")
-    .select("id, codigo, tipo, status, updated_at, dados, clients(nome_razao_social)")
+    .select("id, codigo, tipo, status, updated_at, dados, clients(nome_razao_social), contagem:ultima_verificacao->resultado->contagem")
     .order("updated_at", { ascending: false });
   query = filtro ? query.eq("status", filtro) : query.neq("status", "arquivado");
   const { data } = await query.returns<Linha[]>();
@@ -100,6 +102,7 @@ export default async function ProjetosPage({ searchParams }: { searchParams: Pro
                   <th className="py-2 pr-4">Município</th>
                   <th className="py-2 pr-4">Tipo</th>
                   <th className="py-2 pr-4">Situação</th>
+                  <th className="py-2 pr-4">Última verificação</th>
                   <th className="py-2">Atualizado</th>
                 </tr>
               </thead>
@@ -122,6 +125,9 @@ export default async function ProjetosPage({ searchParams }: { searchParams: Pro
                     <td className="py-2.5 pr-4">
                       <Badge tone={STATUS[p.status].tone}>{STATUS[p.status].label}</Badge>
                     </td>
+                    <td className="py-2.5 pr-4">
+                      <ResumoVerificacao contagem={p.contagem} />
+                    </td>
                     <td className="py-2.5 text-slate-500">{fmtData.format(new Date(p.updated_at))}</td>
                   </tr>
                 ))}
@@ -131,5 +137,18 @@ export default async function ProjetosPage({ searchParams }: { searchParams: Pro
         )}
       </Card>
     </div>
+  );
+}
+
+function ResumoVerificacao({ contagem }: { contagem: Linha["contagem"] }) {
+  if (!contagem) return <span className="text-slate-400">Não verificado</span>;
+  const erros = contagem.erro ?? 0;
+  const atencao = contagem.atencao ?? 0;
+  if (erros === 0 && atencao === 0) return <Badge tone="green">Sem alertas</Badge>;
+  return (
+    <span className="flex flex-wrap gap-1">
+      {erros > 0 && <Badge tone="red">{erros} erro(s)</Badge>}
+      {atencao > 0 && <Badge tone="amber">{atencao} atenção</Badge>}
+    </span>
   );
 }

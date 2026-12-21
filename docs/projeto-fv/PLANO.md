@@ -1,7 +1,7 @@
 # Módulo "Projeto Fotovoltaico": plano (Fase 0)
 
 > Status: **plano aprovado**. As decisões sobre as perguntas da seção 10 estão registradas na seção 11.
-> Fase 1 (dados) concluída; aguardando o ok para a Fase 2.
+> Fase 1 (dados) aprovada. Fase 2 (motor de cálculo e verificações) concluída; aguardando o ok para a Fase 3.
 > Branch de trabalho: `claude/awesome-ride-3c0qbq`.
 
 ---

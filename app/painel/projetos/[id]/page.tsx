@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
+import { lerUltimaVerificacao } from "@/lib/projetoFv/calculo";
+import { hashEntrada, montarEntradaCalculo } from "@/lib/projetoFv/chamarMotor";
 import { lerDadosProjeto } from "@/lib/projetoFv/schema";
 import { carregarCatalogo, usuarioAtual } from "@/lib/projetoFv/servidor";
 import { EditorProjeto } from "../_components/EditorProjeto";
@@ -15,7 +17,7 @@ export default async function ProjetoPage({ params }: { params: Promise<{ id: st
   const [{ data: projeto }, catalogo, { data: revisoes }] = await Promise.all([
     supabase
       .from("pv_projetos")
-      .select("id, codigo, client_id, proposal_id, status, dados, updated_at, clients(nome_razao_social)")
+      .select("id, codigo, client_id, proposal_id, status, dados, ultima_verificacao, updated_at, clients(nome_razao_social)")
       .eq("id", id)
       .single(),
     carregarCatalogo(supabase),
@@ -24,6 +26,10 @@ export default async function ProjetoPage({ params }: { params: Promise<{ id: st
   if (!projeto) notFound();
 
   const { dados, problemas } = lerDadosProjeto(projeto.dados);
+  const verificacao = lerUltimaVerificacao(projeto.ultima_verificacao);
+  // Em dia = feita com estes mesmos dados e a ficha atual dos equipamentos usados.
+  const verificacaoEmDia =
+    verificacao != null && problemas.length === 0 && verificacao.entradaSha256 === hashEntrada(montarEntradaCalculo(dados, catalogo));
   const cliente = (Array.isArray(projeto.clients) ? projeto.clients[0] : projeto.clients) as { nome_razao_social: string } | null;
 
   return (
@@ -44,6 +50,8 @@ export default async function ProjetoPage({ params }: { params: Promise<{ id: st
         dadosIniciais={dados}
         problemasLeitura={problemas}
         catalogo={catalogo}
+        verificacaoInicial={verificacao}
+        verificacaoEmDia={verificacaoEmDia}
       />
     </div>
   );

@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
-import { Archive, ArchiveRestore, Check, CircleAlert, CloudOff, FileText, Loader2 } from "lucide-react";
+import { Archive, ArchiveRestore, Check, CircleAlert, CloudOff, FileText, Loader2, ShieldCheck } from "lucide-react";
 import { Badge } from "@/app/painel/_components/ui/Card";
 import { Button } from "@/app/painel/_components/ui/Button";
 import { ConfirmDialog } from "@/app/painel/_components/ui/ConfirmDialog";
@@ -11,12 +11,14 @@ import { montarCatalogo, type CatalogoCompleto } from "@/lib/projetoFv/catalogo"
 import { rotuloRevisao } from "@/lib/projetoFv/codigo";
 import { ETAPAS, pendenciasDoProjeto, pendenciasPorEtapa, type ChaveEtapa } from "@/lib/projetoFv/pendencias";
 import { dadosProjetoSchema, type DadosProjeto } from "@/lib/projetoFv/schema";
+import { ultimaVerificacaoSchema, type UltimaVerificacao } from "@/lib/projetoFv/calculo";
 import { arquivarProjetoAction, salvarDadosProjetoAction } from "../actions";
 import { ListaPendencias } from "./editor/comuns";
 import { EtapaCliente, EtapaLocalizacao, EtapaPadrao, EtapaTipo } from "./editor/EtapasDados";
 import { EtapaGeracao } from "./editor/EtapaGeracao";
 import { EtapaProtecoes } from "./editor/EtapaProtecoes";
 import { EtapaDemais } from "./editor/EtapaDemais";
+import { AlertasCalculo, EtapaVerificacoes, type EstadoVerificacao } from "./editor/Verificacoes";
 
 export interface ProjetoCabecalho {
   id: string;
@@ -31,6 +33,9 @@ export interface ProjetoCabecalho {
 type EstadoSalvamento = { tipo: "salvo"; em: string } | { tipo: "pendente" } | { tipo: "salvando" } | { tipo: "erro"; mensagem: string };
 
 const ESPERA_AUTOSALVAR_MS = 1200;
+type Aba = ChaveEtapa | "verificacoes";
+const ABAS: Aba[] = [...ETAPAS.map((e) => e.chave), "verificacoes"];
+type RespostaSalvar = { sucesso: true; salvoEm: string } | { sucesso: false; erro: string };
 const horario = (iso: string) =>
   new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Cuiaba", hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
 
@@ -45,16 +50,21 @@ export function EditorProjeto({
   dadosIniciais,
   problemasLeitura,
   catalogo: catalogoCompleto,
+  verificacaoInicial,
+  verificacaoEmDia,
 }: {
   projeto: ProjetoCabecalho;
   dadosIniciais: DadosProjeto;
   problemasLeitura: string[];
   catalogo: CatalogoCompleto;
+  verificacaoInicial: UltimaVerificacao | null;
+  /** A verificação guardada foi feita com os dados e equipamentos atuais. */
+  verificacaoEmDia: boolean;
 }) {
   const router = useRouter();
   const catalogo = useMemo(() => montarCatalogo(catalogoCompleto), [catalogoCompleto]);
   const [dados, setDados] = useState(dadosIniciais);
-  const [etapa, setEtapa] = useState<ChaveEtapa>("cliente");
+  const [etapa, setEtapa] = useState<Aba>("cliente");
   const [salvamento, setSalvamento] = useState<EstadoSalvamento>({ tipo: "salvo", em: projeto.atualizadoEm });
   const [confirmarArquivo, setConfirmarArquivo] = useState(false);
   const [arquivando, iniciarArquivo] = useTransition();
@@ -64,6 +74,13 @@ export function EditorProjeto({
   const versao = useRef(0);
   // Os salvamentos rodam um de cada vez, na ordem: um pedido antigo nunca sobrescreve um mais novo.
   const fila = useRef<Promise<unknown>>(Promise.resolve());
+  const temporizador = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const [verificacao, setVerificacao] = useState(verificacaoInicial);
+  // JSON dos dados usados na verificação mostrada (null = não se sabe / outros dados).
+  const [dadosVerificados, setDadosVerificados] = useState<string | null>(verificacaoEmDia ? JSON.stringify(dadosIniciais) : null);
+  const [verificando, setVerificando] = useState(false);
+  const [erroVerificacao, setErroVerificacao] = useState<string | null>(null);
 
   const somenteLeitura = projeto.status === "arquivado";
   const bloqueadoPorLeitura = problemasLeitura.length > 0;
@@ -92,23 +109,71 @@ export function EditorProjeto({
     }
     setSalvamento({ tipo: "pendente" });
     const minhaVersao = ++versao.current;
-    const t = setTimeout(() => {
-      setSalvamento({ tipo: "salvando" });
-      fila.current = fila.current.then(async () => {
-        const r = await salvarDadosProjetoAction(projeto.id, validacao.data).catch(() => ({
-          sucesso: false as const,
-          erro: "Sem conexão com o servidor.",
-        }));
-        if (r.sucesso) {
-          ultimoSalvo.current = serializado;
-          ultimoSalvoEm.current = r.salvoEm;
-        }
-        if (minhaVersao !== versao.current) return; // houve outra alteração; o próximo salvamento cuida
-        setSalvamento(r.sucesso ? { tipo: "salvo", em: r.salvoEm } : { tipo: "erro", mensagem: r.erro });
-      });
+    temporizador.current = setTimeout(() => {
+      temporizador.current = null;
+      enfileirarSalvamento(validacao.data, serializado, minhaVersao);
     }, ESPERA_AUTOSALVAR_MS);
-    return () => clearTimeout(t);
+    return () => {
+      if (temporizador.current) clearTimeout(temporizador.current);
+      temporizador.current = null;
+    };
+    // enfileirarSalvamento só usa refs e o id do projeto.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dados, projeto.id, somenteLeitura, bloqueadoPorLeitura]);
+
+  function enfileirarSalvamento(valido: DadosProjeto, serializado: string, minhaVersao: number) {
+    setSalvamento({ tipo: "salvando" });
+    fila.current = fila.current.then(async () => {
+      const r: RespostaSalvar = await salvarDadosProjetoAction(projeto.id, valido).catch(() => ({
+        sucesso: false as const,
+        erro: "Sem conexão com o servidor.",
+      }));
+      if (r.sucesso) {
+        ultimoSalvo.current = serializado;
+        ultimoSalvoEm.current = r.salvoEm;
+      }
+      if (minhaVersao !== versao.current) return; // houve outra alteração; o próximo salvamento cuida
+      setSalvamento(r.sucesso ? { tipo: "salvo", em: r.salvoEm } : { tipo: "erro", mensagem: r.erro });
+    });
+    return fila.current;
+  }
+
+  // O cálculo usa o que está salvo: grava agora o que ainda estiver esperando o salvamento automático.
+  async function verificar() {
+    if (verificando) return;
+    setVerificando(true);
+    setErroVerificacao(null);
+    try {
+      const serializado = JSON.stringify(dados);
+      if (!somenteLeitura && !bloqueadoPorLeitura && serializado !== ultimoSalvo.current) {
+        const validacao = dadosProjetoSchema.safeParse(dados);
+        if (!validacao.success) {
+          setErroVerificacao("há um valor inválido no projeto; corrija-o primeiro.");
+          return;
+        }
+        if (temporizador.current) clearTimeout(temporizador.current);
+        temporizador.current = null;
+        enfileirarSalvamento(validacao.data, serializado, versao.current);
+      }
+      await fila.current;
+      if (!somenteLeitura && serializado !== ultimoSalvo.current) {
+        setErroVerificacao("as alterações não foram salvas. Tente de novo.");
+        return;
+      }
+      const resposta = await fetch(`/api/projetos-fv/${projeto.id}/verificar`, { method: "POST" }).catch(() => null);
+      const corpo = await resposta?.json().catch(() => null);
+      const lido = ultimaVerificacaoSchema.safeParse(corpo);
+      if (!resposta?.ok || !lido.success) {
+        const detalhe = Array.isArray(corpo?.problemas) && corpo.problemas.length ? ` (${corpo.problemas.slice(0, 3).join("; ")})` : "";
+        setErroVerificacao((corpo?.erro ?? "sem resposta do servidor.") + detalhe);
+        return;
+      }
+      setVerificacao(lido.data);
+      setDadosVerificados(serializado);
+    } finally {
+      setVerificando(false);
+    }
+  }
 
   // Avisa antes de sair com alteração não salva.
   useEffect(() => {
@@ -124,6 +189,17 @@ export function EditorProjeto({
   const pendencias = useMemo(() => pendenciasDoProjeto(dados, catalogo), [dados, catalogo]);
   const porEtapa = useMemo(() => pendenciasPorEtapa(pendencias), [pendencias]);
   const totalBloqueios = pendencias.filter((p) => p.bloqueia).length;
+  const desatualizada = verificacao != null && JSON.stringify(dados) !== dadosVerificados;
+  const estadoVerificacao: EstadoVerificacao = { verificacao, desatualizada, verificando, erro: erroVerificacao };
+  const errosCalculo = verificacao?.resultado.contagem.erro ?? 0;
+
+  // Ao abrir a etapa Verificações, calcula se ainda não há resultado para os dados atuais.
+  const precisaVerificar = etapa === "verificacoes" && (verificacao == null || desatualizada) && !verificando && !erroVerificacao;
+  useEffect(() => {
+    if (precisaVerificar) void verificar();
+    // verificar lê o estado atual; só deve disparar quando a condição mudar.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [precisaVerificar]);
 
   function arquivar() {
     setConfirmarArquivo(false);
@@ -209,6 +285,29 @@ export function EditorProjeto({
               </button>
             );
           })}
+          <button
+            type="button"
+            onClick={() => setEtapa("verificacoes")}
+            className={cn(
+              "mt-1 flex items-center gap-2 rounded-lg border px-3 py-2 text-left text-sm",
+              etapa === "verificacoes" ? "border-brand-blue bg-brand-blue text-white" : "border-slate-200 text-slate-700 hover:bg-slate-100"
+            )}
+          >
+            <ShieldCheck className={cn("h-4 w-4", etapa === "verificacoes" ? "text-white" : "text-slate-500")} />
+            <span className="flex-1">Verificações</span>
+            {verificando ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : !verificacao ? null : errosCalculo > 0 ? (
+              <span
+                className={cn("rounded-full px-1.5 text-xs font-medium", etapa === "verificacoes" ? "bg-white/20 text-white" : "bg-red-100 text-red-700")}
+                title={`${errosCalculo} erro(s) no cálculo${desatualizada ? " (verificação desatualizada)" : ""}`}
+              >
+                {errosCalculo}
+              </span>
+            ) : (
+              <Check className={cn("h-4 w-4", etapa === "verificacoes" ? "text-white" : "text-emerald-600")} />
+            )}
+          </button>
           <div className="mt-3 rounded-lg border border-dashed border-slate-300 p-3 text-xs text-slate-500">
             <p className="flex items-center gap-1.5 font-medium text-slate-700">
               <FileText className="h-4 w-4" /> Prancha
@@ -221,26 +320,24 @@ export function EditorProjeto({
         </nav>
 
         <fieldset disabled={somenteLeitura} className="flex min-w-0 flex-col gap-4">
-          <ListaPendencias pendencias={porEtapa[etapa]} />
+          {etapa !== "verificacoes" && <ListaPendencias pendencias={porEtapa[etapa]} />}
+          {etapa !== "verificacoes" && <AlertasCalculo estado={estadoVerificacao} etapa={etapa} />}
           {etapa === "cliente" && <EtapaCliente {...props} clienteId={projeto.clienteId} clienteNome={projeto.clienteNome} />}
           {etapa === "localizacao" && <EtapaLocalizacao {...props} />}
           {etapa === "padrao" && <EtapaPadrao {...props} />}
           {etapa === "tipo" && <EtapaTipo {...props} />}
           {etapa === "geracao" && <EtapaGeracao {...props} catalogo={catalogo} />}
-          {etapa === "protecoes" && <EtapaProtecoes {...props} catalogo={catalogo} />}
+          {etapa === "protecoes" && <EtapaProtecoes {...props} catalogo={catalogo} resultado={verificacao?.resultado ?? null} />}
           {etapa === "demais" && <EtapaDemais {...props} />}
+          {etapa === "verificacoes" && <EtapaVerificacoes estado={estadoVerificacao} onVerificar={() => void verificar()} irPara={setEtapa} />}
           <div className="flex justify-between">
-            <Button
-              variant="ghost"
-              disabled={etapa === ETAPAS[0].chave}
-              onClick={() => setEtapa(ETAPAS[Math.max(0, ETAPAS.findIndex((e) => e.chave === etapa) - 1)].chave)}
-            >
+            <Button variant="ghost" disabled={etapa === ABAS[0]} onClick={() => setEtapa(ABAS[Math.max(0, ABAS.indexOf(etapa) - 1)])}>
               ← Anterior
             </Button>
             <Button
               variant="outline"
-              disabled={etapa === ETAPAS[ETAPAS.length - 1].chave}
-              onClick={() => setEtapa(ETAPAS[Math.min(ETAPAS.length - 1, ETAPAS.findIndex((e) => e.chave === etapa) + 1)].chave)}
+              disabled={etapa === ABAS[ABAS.length - 1]}
+              onClick={() => setEtapa(ABAS[Math.min(ABAS.length - 1, ABAS.indexOf(etapa) + 1)])}
             >
               Próxima →
             </Button>
