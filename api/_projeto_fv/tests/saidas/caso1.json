@@ -1,5 +1,5 @@
 {
-  "versaoMotor": "1.2.0",
+  "versaoMotor": "1.3.0",
   "inversores": [
     {
       "id": "inv-003",
@@ -82,6 +82,12 @@
           "informado": 40.0,
           "adotado": 40.0,
           "origem": "usuario"
+        },
+        "protecaoStringA": {
+          "sugerido": null,
+          "informado": null,
+          "adotado": null,
+          "origem": "faltando"
         },
         "disjuntorCcVcc": {
           "sugerido": 1000,
@@ -253,6 +259,12 @@
           "informado": 25.0,
           "adotado": 25.0,
           "origem": "usuario"
+        },
+        "protecaoStringA": {
+          "sugerido": null,
+          "informado": null,
+          "adotado": null,
+          "origem": "faltando"
         },
         "disjuntorCcVcc": {
           "sugerido": 1000,

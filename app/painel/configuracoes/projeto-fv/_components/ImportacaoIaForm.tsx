@@ -37,7 +37,7 @@ export function ImportacaoIaForm({
 
   return (
     <div className="flex flex-col gap-4">
-      <ul className="flex flex-col gap-1.5 text-sm">
+      <ul className="flex flex-col gap-1.5 text-sm text-slate-700">
         <li className="flex items-center gap-2">
           {chaveConfigurada ? <CheckCircle2 className="h-4 w-4 text-emerald-600" /> : <XCircle className="h-4 w-4 text-red-600" />}
           {chaveConfigurada ? (

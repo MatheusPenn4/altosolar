@@ -10,13 +10,13 @@ import { NextResponse, type NextRequest } from "next/server";
 import { extrairComClaude } from "@/lib/projetoFv/ia/claude";
 import { INSTRUCOES_PROJETO, extracaoProjetoSchema } from "@/lib/projetoFv/ia/esquemas";
 import { camposPreenchidosProjeto } from "@/lib/projetoFv/ia/projeto";
-import { TAMANHO_MAXIMO_IMPORTACAO, lerConfigImportacaoIa, registrarUsoIa, tipoDoArquivo } from "@/lib/projetoFv/ia/servidor";
+import { MENSAGEM_ARQUIVO_GRANDE, PRAZO_IA_MS, TAMANHO_MAXIMO_IMPORTACAO, lerConfigImportacaoIa, registrarUsoIa, tipoDoArquivo } from "@/lib/projetoFv/ia/servidor";
 import { usuarioAtual } from "@/lib/projetoFv/servidor";
 
 export const runtime = "nodejs";
-export const maxDuration = 60;
-/** Margem para gravar o log e responder antes do limite da Vercel. */
-const PRAZO_IA_MS = 52_000;
+// Fluid compute: até 300 s por função. 120 s cobre leituras com esforço alto;
+// a chamada à Anthropic tem prazo de 110 s (PRAZO_IA_MS) para sobrar tempo à resposta.
+export const maxDuration = 120;
 
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -33,7 +33,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   const form = await request.formData().catch(() => null);
   const arquivo = form?.get("arquivo");
   if (!(arquivo instanceof File)) return NextResponse.json({ erro: "Nenhum arquivo enviado." }, { status: 400 });
-  if (arquivo.size > TAMANHO_MAXIMO_IMPORTACAO) return NextResponse.json({ erro: "Arquivo maior que 4 MB. Reduza o PDF ou envie só as páginas do formulário." }, { status: 400 });
+  if (arquivo.size > TAMANHO_MAXIMO_IMPORTACAO) return NextResponse.json({ erro: MENSAGEM_ARQUIVO_GRANDE }, { status: 400 });
   const bytes = Buffer.from(await arquivo.arrayBuffer());
   const tipo = tipoDoArquivo(bytes);
   if (!tipo) return NextResponse.json({ erro: "Envie um PDF ou uma imagem (PNG, JPG ou WEBP)." }, { status: 400 });
@@ -45,6 +45,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     instrucoes: INSTRUCOES_PROJETO,
     esquema: extracaoProjetoSchema,
     prazoMs: PRAZO_IA_MS,
+    esforco: config.esforco,
   });
 
   const campos = r.ok ? camposPreenchidosProjeto(r.dados) : null;

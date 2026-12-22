@@ -13,6 +13,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import type * as z from "zod";
 import { custoUsd, type UsoTokens } from "./precos";
+import { ESFORCO_PADRAO, type EsforcoIa } from "./limites";
 
 export type MimeArquivoIA = "application/pdf" | "image/png" | "image/jpeg" | "image/webp";
 
@@ -115,6 +116,8 @@ function usoDaResposta(msg: Anthropic.Beta.BetaMessage, modeloPedido: string): U
   ];
 }
 
+const MAX_TOKENS_POR_ESFORCO: Record<EsforcoIa, number> = { low: 16_000, medium: 24_000, high: 32_000 };
+
 export interface OpcoesExtracao<T> {
   modelo: string;
   arquivo: { bytes: Buffer; mime: MimeArquivoIA };
@@ -122,6 +125,8 @@ export interface OpcoesExtracao<T> {
   esquema: z.ZodType<T>;
   /** Prazo total (ms) — a rota da Vercel tem limite de duração. */
   prazoMs: number;
+  /** Esforço de raciocínio (Configurações → Inteligência Artificial). Padrão: baixo. */
+  esforco?: EsforcoIa;
   /** Só para testes: um cliente falso no lugar do SDK real. */
   cliente?: Pick<Anthropic, "beta">;
 }
@@ -161,11 +166,13 @@ export async function extrairComClaude<T>(op: OpcoesExtracao<T>): Promise<Result
       msg = await cliente.beta.messages.create(
         {
           model: op.modelo,
-          max_tokens: 16_000,
+          // O raciocínio conta em max_tokens: com esforço maior sobra espaço para a resposta.
+          max_tokens: MAX_TOKENS_POR_ESFORCO[op.esforco ?? ESFORCO_PADRAO],
           system: op.instrucoes,
           messages: [{ role: "user", content: [blocoArquivo, { type: "text", text: "Leia o documento anexado e devolva os dados no formato pedido." }] }],
-          // Extração de dados: esforço baixo responde rápido (a rota tem 60 s) e gasta menos tokens de raciocínio.
-          output_config: { effort: "low", format: { type: "json_schema", schema: formato.schema } },
+          // Extração de dados: esforço baixo (padrão) responde rápido e gasta menos tokens de raciocínio;
+          // dá para subir em Configurações → Inteligência Artificial se a leitura vier fraca.
+          output_config: { effort: op.esforco ?? ESFORCO_PADRAO, format: { type: "json_schema", schema: formato.schema } },
           ...(fallback ? { betas: [BETA_FALLBACK], fallbacks: [{ model: fallback }] } : {}),
         },
         { timeout: restante }
@@ -203,6 +210,11 @@ export async function extrairComClaude<T>(op: OpcoesExtracao<T>): Promise<Result
  * Confere a chave e o ID do modelo sem gastar tokens (consulta a lista de
  * modelos da Anthropic).
  */
+/**
+ * Testar conexão: lê a lista de modelos da Anthropic disponíveis para a chave
+ * (sem gastar tokens) e confere se o modelo configurado — e o reserva, quando
+ * houver — aparece nela.
+ */
 export async function testarConexaoClaude(
   modelo: string,
   cliente?: Pick<Anthropic, "models">
@@ -211,8 +223,32 @@ export async function testarConexaoClaude(
     return { ok: false, mensagem: MENSAGENS.sem_chave, categoria: "sem_chave", codigoHttp: null };
   try {
     const c = cliente ?? new Anthropic({ maxRetries: 1, timeout: 15_000 });
-    const info = await c.models.retrieve(modelo);
-    return { ok: true, mensagem: `Conexão funcionando. Modelo encontrado: ${info.display_name} (${info.id}).`, categoria: null, codigoHttp: null, nomeModelo: info.display_name };
+    const lista: { id: string; display_name: string }[] = [];
+    for await (const m of c.models.list({ limit: 100 })) {
+      lista.push({ id: m.id, display_name: m.display_name });
+      if (lista.length >= 1000) break;
+    }
+    const achado = lista.find((m) => m.id === modelo);
+    if (!achado)
+      return {
+        ok: false,
+        mensagem: `Chave aceita, mas o modelo ${modelo} não aparece na lista de modelos da Anthropic para esta chave (${lista.length} modelos na lista). Confira o ID.`,
+        categoria: "modelo",
+        codigoHttp: null,
+      };
+    const reserva = FALLBACK[modelo];
+    const txtReserva = reserva
+      ? lista.some((m) => m.id === reserva)
+        ? ` O modelo reserva ${reserva} também aparece.`
+        : ` Atenção: o modelo reserva ${reserva} não aparece na lista.`
+      : "";
+    return {
+      ok: true,
+      mensagem: `Conexão funcionando. ${achado.id} (${achado.display_name}) aparece na lista de modelos da Anthropic (${lista.length} modelos para esta chave).${txtReserva}`,
+      categoria: null,
+      codigoHttp: null,
+      nomeModelo: achado.display_name,
+    };
   } catch (erro) {
     const cl = classificar(erro);
     return { ok: false, mensagem: MENSAGENS[cl.categoria], categoria: cl.categoria, codigoHttp: cl.codigoHttp };

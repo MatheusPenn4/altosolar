@@ -70,6 +70,8 @@ export type MpptProjeto = z.infer<typeof mpptProjetoSchema>;
 export const protecoesInversorSchema = z.object({
   /** String box */
   disjuntorCcA: numPos,
+  /** Proteção por string (fusível gPV), só com strings em paralelo. Ausente em projetos antigos. */
+  protecaoStringA: numPos.default(null),
   disjuntorCcVcc: numPos,
   dpsCcUcpvV: numPos,
   dpsCcInKa: numPos,
@@ -270,6 +272,7 @@ export function novoId(): string {
 export function protecoesVazias(): ProtecoesInversor {
   return {
     disjuntorCcA: null,
+    protecaoStringA: null,
     disjuntorCcVcc: null,
     dpsCcUcpvV: null,
     dpsCcInKa: null,

@@ -4,7 +4,8 @@
  */
 import { describe, expect, it } from "vitest";
 import { conexaoDe, montarImportacaoInversor, montarImportacaoModulo } from "../ia/equipamento";
-import { extrairComClaude } from "../ia/claude";
+import { extrairComClaude, testarConexaoClaude } from "../ia/claude";
+import { MENSAGEM_ARQUIVO_GRANDE, esforcoValido } from "../ia/limites";
 import { extracaoModuloSchema, type ExtracaoInversor, type ExtracaoModulo, type ExtracaoProjeto } from "../ia/esquemas";
 import { conferirDocumento, localizarEquipamento, montarImportacaoProjeto, type EquipamentoParaImportar } from "../ia/projeto";
 import { custoUsd, formatarUsd } from "../ia/precos";
@@ -331,6 +332,16 @@ describe("chamada ao Claude (cliente simulado)", () => {
     expect(p.betas).toEqual(["server-side-fallback-2026-07-01"]);
   });
 
+  it("esforço configurável: médio e alto vão no pedido, com mais espaço de tokens", async () => {
+    for (const [esforco, maxTokens] of [["medium", 24_000], ["high", 32_000]] as const) {
+      const c = cliente([resposta("end_turn", JSON.stringify(ok))]);
+      await extrairComClaude({ ...base, esforco, cliente: c as never });
+      const p = c.pedidos[0] as { output_config: { effort: string }; max_tokens: number };
+      expect([p.output_config.effort, p.max_tokens]).toEqual([esforco, maxTokens]);
+    }
+    expect([esforcoValido("high"), esforcoValido("max"), esforcoValido(null)]).toEqual(["high", "low", "low"]);
+  });
+
   it("repete uma vez quando o formato não foi cumprido, somando os tokens", async () => {
     const c = cliente([resposta("schema_enforcement_failed", "{"), resposta("end_turn", JSON.stringify(ok))]);
     const r = await extrairComClaude({ ...base, cliente: c as never });
@@ -362,5 +373,34 @@ describe("chamada ao Claude (cliente simulado)", () => {
     const r = await extrairComClaude(base);
     expect(r).toMatchObject({ ok: false, categoria: "sem_chave" });
     if (antes !== undefined) process.env.ANTHROPIC_API_KEY = antes;
+  });
+});
+
+describe("testar conexão (lista de modelos simulada)", () => {
+  const lista = (ids: string[]) => ({
+    models: {
+      list: () =>
+        (async function* () {
+          for (const id of ids) yield { id, display_name: `Nome ${id}` };
+        })(),
+    },
+  });
+
+  it("confirma que o modelo e o reserva aparecem na lista da Anthropic", async () => {
+    const r = await testarConexaoClaude("claude-sonnet-5-6", lista(["claude-opus-5-6", "claude-sonnet-5-6", "claude-sonnet-5-5"]) as never);
+    expect(r.ok).toBe(true);
+    expect(r.mensagem).toContain("claude-sonnet-5-6 (Nome claude-sonnet-5-6) aparece na lista de modelos da Anthropic (3 modelos");
+    expect(r.mensagem).toContain("O modelo reserva claude-sonnet-5-5 também aparece.");
+  });
+
+  it("modelo fora da lista não passa no teste", async () => {
+    const r = await testarConexaoClaude("claude-sonnet-5-6", lista(["claude-opus-5-6"]) as never);
+    expect(r).toMatchObject({ ok: false, categoria: "modelo" });
+    expect(r.mensagem).toContain("não aparece na lista de modelos");
+  });
+
+  it("mensagem de arquivo grande sugere reduzir o PDF ou enviar só as páginas de especificação", () => {
+    expect(MENSAGEM_ARQUIVO_GRANDE).toMatch(/Reduza o PDF/);
+    expect(MENSAGEM_ARQUIVO_GRANDE).toMatch(/só as páginas de especificação/);
   });
 });

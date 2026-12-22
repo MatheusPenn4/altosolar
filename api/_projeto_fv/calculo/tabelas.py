@@ -42,6 +42,12 @@ TENSAO_FN_V = 127.0
 TENSAO_FF_V = 220.0
 
 FATOR_DISJUNTOR_CC = 1.25
+# Proteção por string (NBR 16690, 5.3.11.1): 1,5 × Isc < In < 2,4 × Isc e In ≤ fusível
+# máximo do módulo. Obrigatória quando (Sp − 1) × Isc passa do fusível máximo.
+FATOR_STRING_MIN = 1.5
+FATOR_STRING_MAX = 2.4
+# Correntes nominais usuais de fusíveis gPV (IEC 60269-6).
+PROTECAO_STRING_A: list[float] = [10, 12, 15, 16, 20, 25, 30, 32]
 LIMITE_MICROGERACAO_W = 75_000  # REN ANEEL 1.000/2021
 
 # Limiares das verificações (seção 5).

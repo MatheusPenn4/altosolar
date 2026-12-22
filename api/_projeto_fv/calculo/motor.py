@@ -11,8 +11,10 @@ verificação que dependia dele aponta a falta em vez de calcular.
 Interpretações adotadas (PLANO.md §5 e decisões aprovadas):
   * Lmáx CC usa a Vmp da string a 25 °C; Lmáx CA usa a corrente máxima de
     saída do inversor. Comprimentos máximos arredondados para baixo.
-  * Limite "disjuntor CC ≤ fusível máximo do módulo" só com 2 ou mais strings
-    em paralelo no MPPT (Q3).
+  * Strings em paralelo (NBR 16690, 5.3.11.1): proteção por string só quando
+    (Sp − 1) × Isc passa do fusível máximo do módulo, com
+    1,5 × Isc < In < 2,4 × Isc e In ≤ fusível. O disjuntor CC por MPPT segue
+    só In ≥ 1,25 × Isc total (revisão da regra aprovada na Fase 2).
   * Relação CC/CA acima de 1,5 vira ATENÇÃO, e não ERRO, quando a potência CC
     máxima do inversor está cadastrada e é respeitada (Q4).
   * Correntes CA somadas por fase (cada inversor soma a sua corrente máxima
@@ -31,7 +33,7 @@ from typing import Any, Optional
 from contrato import DadosProjeto, EntradaCalculo, Inversor, InversorProjeto, Modulo
 from calculo import tabelas as T
 
-VERSAO_MOTOR = "1.2.0"
+VERSAO_MOTOR = "1.3.0"
 
 OK, ATENCAO, ERRO = "ok", "atencao", "erro"
 _PESO = {OK: 0, ATENCAO: 1, ERRO: 2}
@@ -476,23 +478,44 @@ class Motor:
         cb = inv.cabos
         voc_frio_max = max((s.voc_frio for s in strings), default=0.0)
 
-        # Disjuntor CC: In ≥ 1,25 × Isc total do MPPT; ≤ fusível do módulo só com strings em paralelo (Q3).
-        requeridos, limites_fusivel = [], []
+        # Disjuntor CC por MPPT: In ≥ 1,25 × Isc total do MPPT.
+        # Strings em paralelo (NBR 16690): a corrente reversa possível numa string
+        # é (Sp − 1) × Isc. Se passar do fusível máximo do módulo, cada string
+        # precisa de proteção própria com 1,5 × Isc < In < 2,4 × Isc e In ≤ fusível.
+        requeridos: list[float] = []
+        paralelos: list[dict] = []  # MPPTs com strings em paralelo e fusível cadastrado
         for m in mppts_saida:
             if not m["emUso"]:
                 continue
             requeridos.append(T.FATOR_DISJUNTOR_CC * m["iscTotalA"])
             mppt_strings = [s for s in strings if s.mppt == m["indice"]]
-            if len(mppt_strings) >= 2:
-                fus = [s.modulo.fusivel_max_a for s in mppt_strings]
-                if any(f is None for f in fus):
-                    self.v.add("fusivel_nao_cadastrado", ATENCAO, "protecoes", f"{rot} MPPT{m['indice']}", "Fusível máximo do módulo",
-                               f"{rot} MPPT{m['indice']}: fusível máximo do módulo não cadastrado; não foi possível conferir o limite com strings em paralelo.", conferido=False)
-                else:
-                    limites_fusivel.append(min(fus))
+            sp = len(mppt_strings)
+            if sp < 2:
+                continue
+            fus = [s.modulo.fusivel_max_a for s in mppt_strings]
+            if any(f is None for f in fus):
+                self.v.add("fusivel_nao_cadastrado", ATENCAO, "protecoes", f"{rot} MPPT{m['indice']}", "Fusível máximo do módulo",
+                           f"{rot} MPPT{m['indice']}: fusível máximo do módulo não cadastrado; não foi possível conferir se as strings em paralelo "
+                           "precisam de proteção individual.", conferido=False)
+                continue
+            isc = max(s.modulo.isc_a for s in mppt_strings)
+            info = {
+                "indice": m["indice"], "strings": sp, "iscA": isc, "fusivelMaxA": min(fus),
+                "correnteReversaA": (sp - 1) * isc, "minA": T.FATOR_STRING_MIN * isc, "maxA": T.FATOR_STRING_MAX * isc,
+            }
+            info["obrigatoria"] = info["correnteReversaA"] > info["fusivelMaxA"] + 1e-9
+            m["protecaoString"] = {k: (r3(v) if isinstance(v, float) else v) for k, v in info.items() if k != "indice"}
+            paralelos.append(info)
         req_cc = max(requeridos, default=0.0)
         sug_cc = T.proximo_comercial(req_cc, T.DISJUNTOR_CC_A) if requeridos else None
-        limite_fus = min(limites_fusivel) if limites_fusivel else None
+
+        obrigatorios = [i for i in paralelos if i["obrigatoria"]]
+        sug_str = None
+        if obrigatorios:
+            lo = max(i["minA"] for i in paralelos)
+            hi = min(i["maxA"] for i in paralelos)
+            teto = min(i["fusivelMaxA"] for i in paralelos)
+            sug_str = next((v for v in T.PROTECAO_STRING_A if v > lo + 1e-9 and v < hi - 1e-9 and v <= teto + 1e-9), None)
 
         sug_vcc = T.proximo_comercial(voc_frio_max, T.TENSAO_CC_COMERCIAL_V) if strings else None
         corrente_ca = eq.corrente_ca_max_a
@@ -500,6 +523,8 @@ class Motor:
 
         protecoes = {
             "disjuntorCcA": valor_adotado(sug_cc, pr.disjuntor_cc_a),
+            # Só entra quando há strings em paralelo (obrigatória ou informada pelo usuário).
+            "protecaoStringA": valor_adotado(sug_str, pr.protecao_string_a if paralelos else None),
             "disjuntorCcVcc": valor_adotado(sug_vcc, pr.disjuntor_cc_vcc),
             "dpsCcUcpvV": valor_adotado(sug_vcc, pr.dps_cc_ucpv_v),
             # Seção 5 não define In/Imax dos DPS nem a capacidade de interrupção:
@@ -523,15 +548,11 @@ class Motor:
                 self.v.add("disjuntor_cc", ERRO, "protecoes", rot, "Disjuntor CC",
                            f"{rot}: disjuntor CC de {br(disj_cc, 0)} A abaixo de 1,25 × Isc total do MPPT ({br(req_cc, 2)} A).",
                            disjuntorA=disj_cc, minimoA=req_cc)
-            elif limite_fus is not None and disj_cc > limite_fus + 1e-9:
-                self.v.add("disjuntor_cc", ERRO, "protecoes", rot, "Disjuntor CC",
-                           f"{rot}: com strings em paralelo, o disjuntor CC ({br(disj_cc, 0)} A) não pode passar do fusível máximo do módulo "
-                           f"({br(limite_fus, 0)} A), e precisa ser ≥ {br(req_cc, 2)} A. Avalie proteção individual por string.",
-                           disjuntorA=disj_cc, minimoA=req_cc, fusivelMaxA=limite_fus)
             else:
-                extra = f" e ≤ fusível do módulo ({br(limite_fus, 0)} A)" if limite_fus is not None else ""
                 self.v.add("disjuntor_cc", OK, "protecoes", rot, "Disjuntor CC",
-                           f"{rot}: {br(disj_cc, 0)} A ≥ 1,25 × Isc ({br(req_cc, 2)} A){extra}.", disjuntorA=disj_cc, minimoA=req_cc)
+                           f"{rot}: {br(disj_cc, 0)} A ≥ 1,25 × Isc ({br(req_cc, 2)} A).", disjuntorA=disj_cc, minimoA=req_cc)
+
+            self._protecao_string(rot, paralelos, protecoes["protecaoStringA"]["adotado"])
 
             for chave, titulo in (("disjuntorCcVcc", "Tensão do disjuntor CC"), ("dpsCcUcpvV", "DPS CC (Ucpv)")):
                 adot = protecoes[chave]["adotado"]
@@ -571,6 +592,34 @@ class Motor:
         # --- cabos
         cabos, ca = self._cabos(rot, inv, eq, strings, trifasico, tensao_ca, disj_ca)
         return protecoes, cabos, ca
+
+    def _protecao_string(self, rot: str, paralelos: list[dict], adotado: Optional[float]) -> None:
+        """Proteção individual das strings em paralelo (NBR 16690, 5.3.11.1)."""
+        if not paralelos:
+            return
+        usa = adotado is not None
+        for i in paralelos:
+            alvo = f"{rot} MPPT{i['indice']}"
+            base = (f"{alvo}: {i['strings']} strings em paralelo, corrente reversa ({i['strings']} − 1) × Isc = "
+                    f"{br(i['correnteReversaA'], 2)} A")
+            vals = {"correnteReversaA": i["correnteReversaA"], "fusivelMaxA": i["fusivelMaxA"],
+                    "minimoA": i["minA"], "maximoA": i["maxA"], "protecaoA": adotado}
+            faixa = f"{br(i['minA'], 2)} A < In < {br(i['maxA'], 2)} A e In ≤ {br(i['fusivelMaxA'], 0)} A"
+            if not i["obrigatoria"] and not usa:
+                self.v.add("protecao_string", OK, "protecoes", alvo, "Proteção por string",
+                           f"{base} ≤ fusível máximo do módulo ({br(i['fusivelMaxA'], 0)} A): proteção por string não obrigatória.", **vals)
+                continue
+            motivo = (f"{base} > fusível máximo do módulo ({br(i['fusivelMaxA'], 0)} A): proteção por string obrigatória"
+                      if i["obrigatoria"] else f"{base}: proteção por string informada")
+            if adotado is None:
+                self.v.add("protecao_string", ERRO, "protecoes", alvo, "Proteção por string",
+                           f"{motivo}, com {faixa}. Nenhum valor da escala usual de fusíveis gPV atende: informe o dispositivo.", **vals)
+            elif not (adotado > i["minA"] + 1e-9 and adotado < i["maxA"] - 1e-9 and adotado <= i["fusivelMaxA"] + 1e-9):
+                self.v.add("protecao_string", ERRO, "protecoes", alvo, "Proteção por string",
+                           f"{motivo}; {br(adotado, 0)} A fora da faixa {faixa}.", **vals)
+            else:
+                self.v.add("protecao_string", OK, "protecoes", alvo, "Proteção por string",
+                           f"{motivo}; {br(adotado, 0)} A por string ({faixa}).", **vals)
 
     def _cabos(self, rot, inv: InversorProjeto, eq: Inversor, strings: list[StringCalc], trifasico: bool, tensao_ca: float,
                disj_ca: Optional[float]):

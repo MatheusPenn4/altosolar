@@ -49,6 +49,27 @@ function dicaVazio(v: ValorAdotado | undefined): string {
   return "informe (dado do componente)";
 }
 
+/** Strings em paralelo: a proteção por string só é obrigatória se (Sp − 1) × Isc passar do fusível do módulo. */
+function dicaProtecaoString(calc: InversorCalculado | undefined): string {
+  const v = calc?.protecoes.protecaoStringA;
+  if (v?.sugerido != null) return `sugerido: ${formatarNumeroBR(v.sugerido)}`;
+  const ps = calc?.mppts.map((m) => m.protecaoString).filter((x) => x != null) ?? [];
+  if (ps.length && ps.every((x) => !x.obrigatoria)) return "não obrigatória";
+  return SUGERIDO;
+}
+
+function textoProtecaoString(calc: InversorCalculado | undefined): string {
+  const ps = calc?.mppts.flatMap((m) => (m.protecaoString ? [{ ...m.protecaoString, mppt: m.indice }] : [])) ?? [];
+  if (!ps.length) return "Obrigatória só se (nº de strings − 1) × Isc passar do fusível máximo do módulo (NBR 16690).";
+  return ps
+    .map(
+      (x) =>
+        `MPPT${x.mppt}: (${x.strings} − 1) × ${formatarNumeroBR(x.iscA, 2)} A = ${formatarNumeroBR(x.correnteReversaA, 2)} A ${x.obrigatoria ? ">" : "≤"} fusível ${formatarNumeroBR(x.fusivelMaxA)} A` +
+        (x.obrigatoria ? ` → obrigatória, ${formatarNumeroBR(x.minA, 2)} A < In < ${formatarNumeroBR(x.maxA, 2)} A e In ≤ ${formatarNumeroBR(x.fusivelMaxA)} A.` : " → não obrigatória."),
+    )
+    .join(" ");
+}
+
 export function EtapaProtecoes({
   dados,
   alterar,
@@ -99,6 +120,16 @@ export function EtapaProtecoes({
               {STRING_BOX.map((c) => (
                 <CampoNum key={c.chave} label={c.label} unidade={c.unidade} valor={inv.protecoes[c.chave]} onValor={s("protecoes", c.chave)} placeholder={dicaVazio(calc?.protecoes[c.chave])} />
               ))}
+              {inv.mppts.some((m) => m.strings.length > 1) && (
+                <CampoNum
+                  label="Proteção por string (fusível gPV)"
+                  unidade="A"
+                  valor={inv.protecoes.protecaoStringA}
+                  onValor={s("protecoes", "protecaoStringA")}
+                  placeholder={dicaProtecaoString(calc)}
+                  dica={textoProtecaoString(calc)}
+                />
+              )}
             </Grupo>
             <Grupo titulo="Quadro CA (QDCA)">
               {QDCA.map((c) => (

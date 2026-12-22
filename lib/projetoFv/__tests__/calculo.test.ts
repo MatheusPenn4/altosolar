@@ -14,7 +14,7 @@ import caso2 from "../__fixtures__/caso2-ampliacao-tres-solis.json";
 import { assinaturaEntradaCalculo, entradaCalculoSchema, resultadoCalculoSchema } from "../calculo";
 import { inversorDaLinha, moduloDaLinha } from "../equipamentos";
 import { assinaturaDocumentoPrancha, codificarFaltas, decodificarFaltas, documentoPranchaSchema, montarDocumento, nomeArquivoRevisao } from "../prancha";
-import type { DadosProjeto } from "../schema";
+import { dadosProjetoSchema } from "../schema";
 
 const PY = join(__dirname, "..", "..", "..", "api", "_projeto_fv");
 const lerJson = (...partes: string[]) => JSON.parse(readFileSync(join(PY, ...partes), "utf8"));
@@ -29,12 +29,12 @@ describe("contrato com o motor Python", () => {
   });
 
   it("documento da prancha: lat/long a partir do UTM, data de Cuiabá e revisão", () => {
-    const doc = montarDocumento("PFV-2026-0002", "R00", caso2 as DadosProjeto, new Date("2026-12-22T02:30:00Z"));
+    const doc = montarDocumento("PFV-2026-0002", "R00", dadosProjetoSchema.parse(caso2), new Date("2026-12-22T02:30:00Z"));
     expect(documentoPranchaSchema.parse(doc)).toEqual(doc);
     expect(doc.dataEmissao).toBe("2026-12-21"); // 22h30 em Cuiabá
     expect(doc.latitude).toBeCloseTo(-14.89368, 4);
     expect(doc.longitude).toBeCloseTo(-57.67117, 4);
-    const semCoordenadas = montarDocumento("X", null, { ...(caso2 as DadosProjeto), localizacao: { fuso: null, este: null, norte: null } });
+    const semCoordenadas = montarDocumento("X", null, { ...dadosProjetoSchema.parse(caso2), localizacao: { fuso: null, este: null, norte: null } });
     expect([semCoordenadas.latitude, semCoordenadas.longitude, semCoordenadas.revisao]).toEqual([null, null, null]);
     expect(documentoPranchaSchema.safeParse({ ...doc, revisao: "R1" }).success).toBe(false);
     expect(nomeArquivoRevisao("PROJETO_UFV_A_UC1.pdf", "R02")).toBe("PROJETO_UFV_A_UC1_R02.pdf");

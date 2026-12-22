@@ -131,9 +131,14 @@ def _config_lim_todos(invs: list[InversorV]) -> str:
     limite = ""
     if fus and None not in fus:
         limite = " (" + "/".join(inteiro_ou(v) for v in sorted(set(fus))) + " A)"
+    com_f = [i for i in paralelos if i.f_strings]
+    if com_f:
+        regra = f"(Sp−1)·Isc > fusível do módulo{limite}: proteção por string, 1,5·Isc < In < 2,4·Isc e ≤ fusível"
+    else:
+        regra = f"(Sp−1)·Isc ≤ fusível do módulo{limite}: sem proteção por string"
     if len(paralelos) == len(invs):
-        return f"strings em paralelo unidas antes da string box; disjuntor CC ≤ fusível máx. do módulo{limite}"
-    return f"em paralelo: disjuntor CC ≤ fusível máx. do módulo{limite}; demais: 1 string por MPPT"
+        return f"em paralelo: {regra}"
+    return f"em paralelo: {regra}; demais: 1 string por MPPT"
 
 
 def _vmp(inv: InversorV) -> str:
@@ -177,7 +182,8 @@ def _condutores(inv: InversorV) -> str:
 def _disj_cc(inv: InversorV) -> str:
     dps = inv.prot("dpsCcInKa"), inv.prot("dpsCcImaxKa")
     dps_txt = f"{iu(dps[0], 'kA')}" if dps[0] == dps[1] else f"{inteiro_ou(dps[0])}/{iu(dps[1], 'kA')}"
-    return (f"{iu(inv.prot('disjuntorCcA'), 'A')} – {iu(inv.prot('disjuntorCcVcc'), 'Vcc')} / "
+    f_txt = f" (string {iu(inv.prot('protecaoStringA'), 'A')})" if inv.f_strings else ""
+    return (f"{iu(inv.prot('disjuntorCcA'), 'A')}{f_txt} – {iu(inv.prot('disjuntorCcVcc'), 'Vcc')} / "
             f"{iu(inv.prot('dpsCcUcpvV'), 'V')} – {dps_txt}")
 
 
@@ -219,7 +225,7 @@ def linhas_quadro(m: Modelo) -> list[Linha]:
         Linha("Isc por MPPT", lambda i: _mppt_val(i, "iscTotalA"), lambda i: _mppt_lim(i, "isc_max_a"), ("mppt_corrente_isc",)),
         Linha("Disjuntor CC / DPS CC", _disj_cc,
               lambda i: "In ≥ 1,25·Isc do MPPT; Vcc e Ucpv ≥ Voc frio" if i.paralelo else "In ≥ 1,25·Isc; Vcc e Ucpv ≥ Voc frio",
-              ("disjuntor_cc", "disjuntorCcVcc", "dpsCcUcpvV", "fusivel_nao_cadastrado"),
+              ("disjuntor_cc", "disjuntorCcVcc", "dpsCcUcpvV", "fusivel_nao_cadastrado", "protecao_string"),
               campos=("disjuntorCcA", "disjuntorCcVcc", "dpsCcUcpvV", "dpsCcInKa", "dpsCcImaxKa")),
         Linha("Corrente CA / disjuntor CA",
               lambda i: f"{num(i.res['ca'].get('correnteMaxA'), 1, 'A')} / {iu(i.prot('disjuntorCaA'), 'A')} – {iu(i.prot('disjuntorCaKa'), 'kA')}",

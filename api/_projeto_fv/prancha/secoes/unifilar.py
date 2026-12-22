@@ -68,6 +68,8 @@ def ramo(d: D, m: Modelo, inv: InversorV, yb: float) -> None:
     d.text(212, yb + 12.8, f"SB CC-{inv.numero}", 2.0, "FB")
     d.breaker(216, yb, C_INK, 8)
     d.text(220, yb + 5.6, f"{faixa_numeros(inv.q_sb)} {iu(inv.prot('disjuntorCcA'), 'A')}", 1.9, "FB", C_INK, "c", maxw=17)
+    if inv.f_strings:
+        d.text(220, yb - 8.0, f"{faixa_numeros(inv.f_strings)} gPV {iu(inv.prot('protecaoStringA'), 'A')}", 1.7, "F", C_INK, "c", maxw=17)
     d.dps(240, yb, yb - 11, C_INK, h=5.5, ym=yb - 5.5)
     d.gnd(240, yb - 11, C_PE, 0.9)
     d.text(242.5, yb - 6.4, "DPS", 1.8, "F")

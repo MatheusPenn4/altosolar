@@ -82,6 +82,18 @@ export const mpptCalculadoSchema = z.object({
   strings: z.array(stringCalculadaSchema),
   impTotalA: num,
   iscTotalA: num,
+  /** Só em MPPTs com strings em paralelo e fusível cadastrado (motor 1.3.0+). */
+  protecaoString: z
+    .object({
+      strings: num,
+      iscA: num,
+      fusivelMaxA: num,
+      correnteReversaA: num,
+      minA: num,
+      maxA: num,
+      obrigatoria: z.boolean(),
+    })
+    .optional(),
 });
 
 export const inversorCalculadoSchema = z.object({
@@ -108,6 +120,8 @@ export const inversorCalculadoSchema = z.object({
   }),
   protecoes: z.object({
     disjuntorCcA: valorAdotadoSchema,
+    /** Ausente em resultados do motor anterior à 1.3.0. */
+    protecaoStringA: valorAdotadoSchema.optional(),
     disjuntorCcVcc: valorAdotadoSchema,
     dpsCcUcpvV: valorAdotadoSchema,
     dpsCcInKa: valorAdotadoSchema,

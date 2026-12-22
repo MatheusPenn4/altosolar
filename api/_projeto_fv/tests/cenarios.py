@@ -14,6 +14,7 @@ HYPONTECH = "00000000-0000-4000-a000-000000000202"
 QUATRO_MPPT = "00000000-0000-4000-a000-000000000299"  # sintético (cópia do Hypontech com 4 MPPT)
 MONO_FN = "00000000-0000-4000-a000-000000000298"  # sintético (F–N)
 TRIFASICO = "00000000-0000-4000-a000-000000000297"  # sintético (cópia do Solis 10K, trifásico 220 V)
+PARALELO_3X = "00000000-0000-4000-a000-000000000296"  # sintético (Solis 10K com MPPT1 de 3 strings e 60 A)
 DAH_585 = "00000000-0000-4000-a000-000000000103"
 DAH_610 = "00000000-0000-4000-a000-000000000102"
 JINKO_470 = "00000000-0000-4000-a000-000000000101"
@@ -36,7 +37,10 @@ def equipamentos() -> dict:
     tri = copy.deepcopy(next(i for i in eq["inversores"] if i["id"] == SOLIS_10K))
     tri.update(id=TRIFASICO, modelo="TESTE-TRI", conexaoCa="trifasico", tensaoCaV=220, correnteCaMaxA=29.2, potenciaCaW=10000,
                potenciaCaTensaoConexaoW=10000)
-    eq["inversores"] += [quatro, fn, tri]
+    p3 = copy.deepcopy(next(i for i in eq["inversores"] if i["id"] == SOLIS_10K))
+    p3.update(id=PARALELO_3X, modelo="TESTE-3X", potenciaCcMaxW=20000)
+    p3["mppts"][0].update(strings=3, imaxA=60, iscMaxA=60)
+    eq["inversores"] += [quatro, fn, tri, p3]
     return eq
 
 
@@ -81,40 +85,56 @@ def projeto(inversores: list[dict], tipo: str = "novo", ligacao: str = "bifasica
     return {"dados": dados, "equipamentos": equipamentos()}
 
 
+# Ponto da UTM do caso 2 (21 S, 427807,56 E / 8353324,79 N). Os cenários sintéticos usam essa UTM.
 LAT, LON = -14.89368, -57.67117
 
 
-def _via(classe: str, nome: Optional[str], pontos_m: list[tuple[float, float]]) -> dict[str, Any]:
+def latlon_da_entrada(entrada: Optional[dict[str, Any]]) -> tuple[float, float]:
+    """Lat/long do padrão a partir da UTM do projeto (como o painel faz em `montarDocumento`)."""
+    from prancha.geo import utm_para_latlon
+
+    loc = (entrada or {}).get("dados", {}).get("localizacao") or {}
+    if None in (loc.get("fuso"), loc.get("este"), loc.get("norte")):
+        return LAT, LON
+    lat, lon = utm_para_latlon(int(loc["fuso"]), loc["este"], loc["norte"])
+    return round(lat, 6), round(lon, 6)
+
+
+def _via(classe: str, nome: Optional[str], pontos_m: list[tuple[float, float]], centro: tuple[float, float]) -> dict[str, Any]:
     """Via sintética a partir de deslocamentos (leste, norte) em metros do ponto da UC."""
     import math
 
+    lat0, lon0 = centro
     m_lat = 111_320.0
-    m_lon = 111_320.0 * math.cos(math.radians(LAT))
-    return {"classe": classe, "nome": nome, "pontos": [[round(LAT + n / m_lat, 6), round(LON + e / m_lon, 6)] for e, n in pontos_m]}
+    m_lon = 111_320.0 * math.cos(math.radians(lat0))
+    return {"classe": classe, "nome": nome, "pontos": [[round(lat0 + n / m_lat, 6), round(lon0 + e / m_lon, 6)] for e, n in pontos_m]}
 
 
-def vias_teste() -> list[dict[str, Any]]:
+def vias_teste(centro: tuple[float, float] = (LAT, LON)) -> list[dict[str, Any]]:
     """Rodovia em diagonal, acesso de terra, estradas vicinais, rua de bairro e um córrego."""
     return [
-        _via("primary", "MT-339", [(-900, 700), (0, -150), (420, -560), (520, -720)]),
-        _via("track", None, [(30, 15), (10, -60), (-20, -160)]),
-        _via("unclassified", "Estrada Vicinal Boa Esperança", [(560, 900), (570, 400), (590, -100), (610, -900)]),
-        _via("residential", "Rua Jacarandá Rosa", [(-900, -620), (-200, -640), (500, -680)]),
-        _via("service", None, [(570, 120), (640, 110)]),
-        _via("corrego", "Córrego Fundo", [(-900, 300), (-600, 260), (-300, 380), (-100, 600), (100, 900)]),
+        _via("primary", "MT-339", [(-900, 700), (0, -150), (420, -560), (520, -720)], centro),
+        _via("track", None, [(30, 15), (10, -60), (-20, -160)], centro),
+        _via("unclassified", "Estrada Vicinal Boa Esperança", [(560, 900), (570, 400), (590, -100), (610, -900)], centro),
+        _via("residential", "Rua Jacarandá Rosa", [(-900, -620), (-200, -640), (500, -680)], centro),
+        _via("service", None, [(570, 120), (640, 110)], centro),
+        _via("corrego", "Córrego Fundo", [(-900, 300), (-600, 260), (-300, 380), (-100, 600), (100, 900)], centro),
     ]
 
 
-def croqui_teste(modo: str = "desenho", zoom: int = 15, **extra: Any) -> dict[str, Any]:
-    base = {"modo": modo, "zoom": zoom, "vias": vias_teste() if modo == "desenho" else None,
+def croqui_teste(modo: str = "desenho", zoom: int = 15, centro: tuple[float, float] = (LAT, LON), **extra: Any) -> dict[str, Any]:
+    base = {"modo": modo, "zoom": zoom, "vias": vias_teste(centro) if modo == "desenho" else None,
             "imagemBase64": None, "imagemTipo": None, "imagemRotacao": None,
             "credito": "© colaboradores do OpenStreetMap" if modo == "desenho" else None}
     return {**base, **extra}
 
 
-def documento(revisao: Optional[str] = None, croqui: Optional[dict[str, Any]] = None) -> dict[str, Any]:
-    return {"codigo": "PFV-2026-0099", "revisao": revisao, "dataEmissao": "2026-12-21", "latitude": LAT, "longitude": LON,
-            "croqui": croqui if croqui is not None else croqui_teste()}
+def documento(revisao: Optional[str] = None, croqui: Optional[dict[str, Any]] = None,
+              entrada: Optional[dict[str, Any]] = None) -> dict[str, Any]:
+    """Documento da prancha com a lat/long tirada da UTM da `entrada` (sem ela, a do caso 2)."""
+    lat, lon = latlon_da_entrada(entrada)
+    return {"codigo": "PFV-2026-0099", "revisao": revisao, "dataEmissao": "2026-12-21", "latitude": lat, "longitude": lon,
+            "croqui": croqui if croqui is not None else croqui_teste(centro=(lat, lon))}
 
 
 # Cenários nomeados (também usados para gerar os PDFs de exemplo).
@@ -142,6 +162,9 @@ def cenarios() -> dict[str, dict[str, Any]]:
     c["paralelo_3_no_mppt"] = projeto([inversor(SOLIS_10K, [[8, 8, 8], 10, None])], disjuntor=100)
     c["paralelo_3mppt_6strings"] = projeto([inversor(QUATRO_MPPT, [[10, 10]] * 3 + [None], modulo=JINKO_470)], disjuntor=200)
     c["paralelo_4mppt_5strings"] = projeto([inversor(QUATRO_MPPT, [[12, 12], 12, 11, 10])], disjuntor=200)
+    # (3 − 1) × Isc 14,15 A = 28,3 A > fusível de 25 A do Jinko: proteção por string obrigatória.
+    c["paralelo_3_jinko"] = projeto(
+        [inversor(PARALELO_3X, [[9, 9, 9], 9, None], modulo=JINKO_470, protecoes={**PROTECOES, "disjuntorCcA": 63})], disjuntor=100)
     c["3inv_paralelo"] = projeto([inversor(GROWATT_8K, [9, [9, 9]], modulo=JINKO_470) for _ in range(3)], disjuntor=200)
     tri = ["F1", "F2", "F3", "N"]
     c["trifasico_1inv"] = projeto([inversor(TRIFASICO, [10, 10, 10], fases=tri)], ligacao="trifasica", disjuntor=63)

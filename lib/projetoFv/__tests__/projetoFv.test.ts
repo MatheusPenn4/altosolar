@@ -14,7 +14,7 @@ import {
   pendenciasModulo,
   podeSerUsado,
 } from "../equipamentos";
-import { dadosIniciais, dadosProjetoSchema, lerDadosProjeto, type DadosProjeto } from "../schema";
+import { dadosIniciais, dadosProjetoSchema, lerDadosProjeto } from "../schema";
 import { pendenciasDoProjeto, resumoGeracao, type Catalogo } from "../pendencias";
 import { itensDaProposta, ligacaoDoCliente, sugerirEquipamento, ucDoCliente, type EquipamentoCatalogo } from "../daProposta";
 import { gerarCodigoProjetoFv, rotuloRevisao, sequencialDoCodigoProjetoFv } from "../codigo";
@@ -241,12 +241,12 @@ describe("pendências do projeto", () => {
   const catalogo = montarCatalogo();
 
   it("caso 1 está completo (nada bloqueia)", () => {
-    const p = pendenciasDoProjeto(caso1 as DadosProjeto, catalogo);
+    const p = pendenciasDoProjeto(dadosProjetoSchema.parse(caso1), catalogo);
     expect(p.filter((x) => x.bloqueia)).toEqual([]);
   });
 
   it("caso 2 aponta só o que a referência não informa", () => {
-    const p = pendenciasDoProjeto(caso2 as DadosProjeto, catalogo).filter((x) => x.bloqueia);
+    const p = pendenciasDoProjeto(dadosProjetoSchema.parse(caso2), catalogo).filter((x) => x.bloqueia);
     expect(p.map((x) => x.etapa).sort()).toEqual(["cliente", "padrao", "padrao", "tipo"]);
   });
 
@@ -256,7 +256,7 @@ describe("pendências do projeto", () => {
   });
 
   it("detecta inversor 220 V F-F ligado entre fase e neutro e fase inexistente", () => {
-    const d = structuredClone(caso1) as DadosProjeto;
+    const d = dadosProjetoSchema.parse(structuredClone(caso1));
     d.inversores[0].fases = ["F1", "N"];
     d.inversores[1].fases = ["F2", "F3"];
     const msgs = pendenciasDoProjeto(d, catalogo).map((x) => x.mensagem).join("\n");
@@ -265,7 +265,7 @@ describe("pendências do projeto", () => {
   });
 
   it("detecta strings diferentes em paralelo no mesmo MPPT e nº de MPPTs divergente", () => {
-    const d = structuredClone(caso1) as DadosProjeto;
+    const d = dadosProjetoSchema.parse(structuredClone(caso1));
     d.inversores[1].mppts[0].strings.push({ id: "x", moduloId: d.inversores[1].mppts[0].strings[0].moduloId, modulosEmSerie: 10 });
     d.inversores[0].mppts.pop();
     const msgs = pendenciasDoProjeto(d, catalogo).map((x) => x.mensagem).join("\n");
@@ -274,7 +274,7 @@ describe("pendências do projeto", () => {
   });
 
   it("alerta geração compartilhada com beneficiária do mesmo CPF (erro real do formulário)", () => {
-    const d = structuredClone(caso1) as DadosProjeto;
+    const d = dadosProjetoSchema.parse(structuredClone(caso1));
     d.beneficiarias = {
       modalidade: "geracao_compartilhada",
       itens: [{ id: "b1", uc: "123", titular: "Cliente Teste 1", cpfCnpj: d.uc.cpfCnpj, percentual: 100 }],
@@ -283,8 +283,8 @@ describe("pendências do projeto", () => {
   });
 
   it("resumo de placa: caso 1 = 21,88 kWp; caso 2 = 35,10 kWp e 24 kW", () => {
-    expect(resumoGeracao(caso1 as DadosProjeto, catalogo).potenciaCcW).toBeCloseTo(21880, 6);
-    const r2 = resumoGeracao(caso2 as DadosProjeto, catalogo);
+    expect(resumoGeracao(dadosProjetoSchema.parse(caso1), catalogo).potenciaCcW).toBeCloseTo(21880, 6);
+    const r2 = resumoGeracao(dadosProjetoSchema.parse(caso2), catalogo);
     expect(r2.potenciaCcW).toBeCloseTo(35100, 6);
     expect(r2.potenciaCaW).toBe(24000);
     expect(r2.modulos).toBe(60);

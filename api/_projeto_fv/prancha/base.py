@@ -319,6 +319,12 @@ class D:
         self.line(x - a, yc + a, x + a, yc - a, C_INK, 0.3)
         return (x - L * 0.21, y + L * 0.5)
 
+    def fuse(self, x, y, col=C_INK, L=3.4, w=1.5):
+        """Fusível vertical sobre um condutor, de y a y+L (retângulo com o condutor passando)."""
+        self.frect(x - w / 2, y, w, L, white)
+        self.rect(x - w / 2, y, w, L, C_INK, 0.3)
+        self.line(x, y - 0.4, x, y + L + 0.4, col, 0.35)
+
     def dps(self, x, ytop, ybot, col_top=C_INK, h=7, ym=None):
         """DPS em derivação vertical: do condutor (ytop) até a barra PE (ybot)."""
         ym = ym if ym is not None else (ytop + ybot) / 2
@@ -336,17 +342,35 @@ class D:
         for i, w in enumerate([3.2, 2.2, 1.2]):
             self.line(x - w * s / 2, y - 2 * s - i * 0.9 * s, x + w * s / 2, y - 2 * s - i * 0.9 * s, col, 0.35)
 
-    def module(self, x, y, w=17, h=8, label="", watt="", fill=C_MOD):
+    def fonte_modulo(self, w, h, label, watt) -> tuple[float, bool]:
+        """Tamanho da fonte do rótulo do módulo e se a potência cabe ao lado.
+
+        Diminui a fonte (até 1,3 pt) para caber rótulos longos (M100 em diante)
+        junto com a potência; só abaixo disso a potência sai."""
+        fs = min(2.0, h * 0.42)
+        if not (label and watt):
+            return fs, bool(watt)
+        livre = w - 7.0
+        precisa = self.tw(label, fs, "FB") + self.tw(watt, fs * 0.82)
+        if precisa <= livre:
+            return fs, True
+        menor = fs * livre / precisa
+        return (menor, True) if menor >= 1.3 else (fs, False)
+
+    def module(self, x, y, w=17, h=8, label="", watt="", fill=C_MOD, fs=None):
         self.rect(x, y, w, h, C_MODD, 0.3, fill=fill)
         self.line(x + w - 3.6, y + 1.0, x + w - 1.0, y + h - 1.0, C_MODD, 0.2)
-        fs = min(2.0, h * 0.42)
-        # Módulo estreito: a potência (que também está no texto da string) sai se não couber.
-        if label and watt and self.tw(label, fs, "FB") + self.tw(watt, fs * 0.82) + 2.0 > w - 5.0:
+        if fs is None:
+            fs, cabe = self.fonte_modulo(w, h, label, watt)
+            if not cabe:
+                watt = ""
+        elif label and watt and self.tw(label, fs, "FB") + self.tw(watt, fs * 0.82) > w - 7.0 + 1e-6:
+            # Módulo estreito: a potência (que também está no texto da string) sai se não couber.
             watt = ""
         if label:
-            self.text(x + 1.0, y + h / 2 - fs * 0.35, label, fs, "FB", C_MODD, maxw=w * 0.5)
+            self.text(x + 1.0, y + h / 2 - fs * 0.35, label, fs, "FB", C_MODD, maxw=w * 0.5, minimo=1.2)
         if watt:
-            self.text(x + w - 4.0, y + h / 2 - fs * 0.3, watt, fs * 0.82, "F", C_MODD, "r", maxw=w * 0.32)
+            self.text(x + w - 4.0, y + h / 2 - fs * 0.3, watt, fs * 0.82, "F", C_MODD, "r", maxw=w * 0.4, minimo=1.0)
 
     def inverter(self, x, y, w, h):
         self.rect(x, y, w, h, C_INK, 0.45, fill=HexColor("#F4F6F8"))

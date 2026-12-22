@@ -9,7 +9,7 @@ import re
 import pytest
 from pypdf import PdfReader
 from apoio import entrada_json
-from cenarios import DAH_585, PROTECOES, QUATRO_MPPT, SOLIS_7K, cenarios, documento, inversor, projeto
+from cenarios import DAH_585, PROTECOES, QUATRO_MPPT, SOLIS_7K, cenarios, documento, inversor, latlon_da_entrada, projeto
 from checagem_prancha import fora_da_area, sobreposicoes
 
 from calculo import calcular
@@ -22,7 +22,7 @@ TODOS = {**cenarios(), "caso1": entrada_json("caso1"), "caso2": entrada_json("ca
 
 
 def gerar(entrada: dict, revisao=None):
-    return gerar_prancha(EntradaCalculo.model_validate(entrada), DocumentoPrancha.model_validate(documento(revisao)))
+    return gerar_prancha(EntradaCalculo.model_validate(entrada), DocumentoPrancha.model_validate(documento(revisao, entrada=entrada)))
 
 
 @pytest.mark.parametrize("nome", sorted(TODOS))
@@ -129,7 +129,36 @@ def test_strings_em_paralelo_unidas_antes_da_string_box():
     assert "2 em paralelo no MPPT2" in uni
     quadro = " ".join(_textos(p, "quadro"))
     assert "3 strings × 9 (1 no MPPT1, 2 no MPPT2)" in quadro
-    assert "fusível máx. do módulo (25 A)" in quadro
+    # (2 − 1) × 14,15 A ≤ 25 A: sem proteção por string; o disjuntor de 40 A por MPPT ganha ✓.
+    assert "sem proteção por string" in quadro and "FS1" not in mf
+    c = _celulas(TODOS["paralelo_growatt"])
+    assert c["Disjuntor CC / DPS CC"][0].startswith("40 A") and CHECK in c["Disjuntor CC / DPS CC"][0]
+
+
+def test_tres_strings_em_paralelo_com_protecao_por_string():
+    p = gerar(TODOS["paralelo_3_jinko"])
+    assert p.resultado["inversores"][0]["protecoes"]["protecaoStringA"]["adotado"] == 25
+    mf = _textos(p, "multifilar")
+    # Um fusível por string do paralelo (FS1 a FS3), além do disjuntor do MPPT.
+    assert {"FS1", "FS2", "FS3"} <= set(mf) and "FS4" not in mf
+    assert "FS1 a FS3 (nas strings): fusível gPV 25 A – 1000 Vcc" in mf
+    assert "FS1 a FS3 gPV 25 A" in _textos(p, "unifilar")
+    quadro = " ".join(_textos(p, "quadro"))
+    assert "proteção por string, 1,5·Isc < In < 2,4·Isc" in quadro
+    c = _celulas(TODOS["paralelo_3_jinko"])
+    assert "(string 25 A)" in c["Disjuntor CC / DPS CC"][0] and CHECK in c["Disjuntor CC / DPS CC"][0]
+
+
+def test_protecao_por_string_obrigatoria_trava_a_emissao():
+    from prancha.faltas import faltas_explicitas
+
+    e = copy.deepcopy(TODOS["paralelo_3_jinko"])
+    e["dados"]["inversores"][0]["protecoes"]["protecaoStringA"] = None
+    # Sem valor que caiba na faixa (fusível do módulo abaixo de 1,5 × Isc) não há sugestão.
+    next(m for m in e["equipamentos"]["modulos"] if m["modelo"].startswith("JKM"))["fusivelMaxA"] = 20
+    en = EntradaCalculo.model_validate(e)
+    m = montar_modelo(en, calcular(en), DocumentoPrancha.model_validate(documento()))
+    assert "INV-1 – Proteções: proteção por string (fusível gPV)" in faltas_explicitas(m)
 
 
 def test_trifasico_desenha_f3_e_disjuntor_tripolar():
@@ -234,8 +263,36 @@ def test_nome_do_arquivo():
     assert nome_arquivo(e.dados) == "PROJETO_UFV_JOSE_D_AVILA_FILHO_UC1234-5.pdf"
 
 
+def test_latlon_que_nao_corresponde_a_utm_e_recusada():
+    # Caso 7.2 (UTM 21 S 605330 / 8272098 ≈ −15,62684 / −56,01737) com a lat/long do caso 2.
+    with pytest.raises(PranchaIndisponivel) as exc:
+        gerar_prancha(EntradaCalculo.model_validate(TODOS["caso1"]), DocumentoPrancha.model_validate(documento()))
+    assert exc.value.tipo == "coordenadas_divergentes" and "−15,62684; −56,01737" in str(exc.value)
+    # A ~5 m do ponto da UTM ainda passa; a ~15 m, não.
+    lat, lon = latlon_da_entrada(TODOS["caso1"])
+    for desvio_m, aceita in ((5, True), (15, False)):
+        doc = {**documento(entrada=TODOS["caso1"]), "latitude": lat + desvio_m / 110_600}
+        try:
+            gerar_prancha(EntradaCalculo.model_validate(TODOS["caso1"]), DocumentoPrancha.model_validate(doc))
+            assert aceita
+        except PranchaIndisponivel as e:
+            assert not aceita and e.tipo == "coordenadas_divergentes"
+    assert lon == pytest.approx(-56.01737, abs=1e-5) and lat == pytest.approx(-15.62684, abs=1e-5)
+
+
+def test_utm_para_latlon_igual_ao_proj4_da_tela():
+    from prancha.geo import utm_para_latlon
+
+    # Valores do proj4 (lib/projetoFv/geo.ts) para os mesmos pontos, inclusive nas bordas do fuso.
+    for fuso, e, n, lat, lon in ((21, 605330, 8272098, -15.626835274, -56.017374465),
+                                 (21, 427807.56, 8353324.79, -14.893679480, -57.671167029),
+                                 (21, 166000, 8500000, -13.549385140, -60.085599208),
+                                 (21, 833000, 8100000, -17.160536848, -53.870188939)):
+        assert utm_para_latlon(fuso, e, n) == pytest.approx((lat, lon), abs=1e-8)
+
+
 def test_pedido_e_assinatura_do_documento():
-    PedidoPrancha.model_validate({"entrada": TODOS["caso1"], "documento": documento("R01")})
+    PedidoPrancha.model_validate({"entrada": TODOS["caso1"], "documento": documento("R01", entrada=TODOS["caso1"])})
     with pytest.raises(Exception):
         DocumentoPrancha.model_validate({**documento(), "revisao": "R1"})
     assert "revisao: string|null" in assinatura_documento()
@@ -256,7 +313,7 @@ def test_imp_acima_do_mppt_fica_sem_check():
 
 
 def _gerar(entrada: dict, revisao: str | None = None):
-    return gerar_prancha(EntradaCalculo.model_validate(entrada), DocumentoPrancha.model_validate(documento(revisao)))
+    return gerar_prancha(EntradaCalculo.model_validate(entrada), DocumentoPrancha.model_validate(documento(revisao, entrada=entrada)))
 
 
 @pytest.mark.parametrize("nome", sorted(TODOS))
@@ -266,10 +323,10 @@ def test_lista_de_faltas_cobre_todo_traco_desenhado(nome):
 
     e = EntradaCalculo.model_validate(TODOS[nome])
     try:
-        p = gerar_prancha(e, DocumentoPrancha.model_validate(documento()))
+        p = gerar_prancha(e, DocumentoPrancha.model_validate(documento(entrada=TODOS[nome])))
     except PranchaIndisponivel:
         pytest.skip("caso não desenhado")
-    explicitas = faltas_explicitas(mm(e, p.resultado, DocumentoPrancha.model_validate(documento())))
+    explicitas = faltas_explicitas(mm(e, p.resultado, DocumentoPrancha.model_validate(documento(entrada=TODOS[nome]))))
     no_desenho = faltas_no_desenho(p.registro)
     # Todo "—" na folha tem uma explicação na lista com o nome do campo.
     assert not no_desenho or explicitas, no_desenho
@@ -380,10 +437,10 @@ def test_croqui_em_todos_os_zooms(zoom):
 
 
 def test_nome_repetido_so_longe_do_primeiro():
-    from cenarios import _via, croqui_teste
+    from cenarios import LAT, LON, _via, croqui_teste
 
     # rodovia reta que cruza a área inteira (~2,4 km no zoom 15): o nome sai duas vezes, afastado
-    longa = _via("trunk", "BR-070", [(-1400, 300), (1400, 300)])
+    longa = _via("trunk", "BR-070", [(-1400, 300), (1400, 300)], (LAT, LON))
     p = _croqui(croqui_teste(zoom=15, vias=[longa]))
     caixas = [t.caixa for t in p.registro.textos() if t.regiao == "croqui" and t.conteudo == "BR-070"]
     assert len(caixas) == 2
@@ -495,3 +552,20 @@ def test_imagem_girada_no_sentido_horario():
     girada = giradas[0]
     assert girada.getpixel((10, 1))[1] < 80  # vermelho agora no topo
     assert girada.getpixel((10, 38)) == (255, 255, 255) or sum(girada.getpixel((10, 38))) > 700
+
+
+def test_duas_folhas_potencia_em_todos_os_modulos_e_nota_do_arranjo():
+    p = gerar(TODOS["6inv_trifasico_misto"])
+    assert p.folhas == 2
+    mf = [t for t in p.registro.textos() if t.regiao == "multifilar"]
+    modulos = [t for t in mf if re.fullmatch(r"M\d+", t.conteudo)]
+    assert len(modulos) == 129 and sum(t.conteudo.endswith(" W") for t in mf) == 129  # M100 em diante também
+    arranjo = {pg: " | ".join(_textos(p, "arranjo", pg)) for pg in (1, 2)}
+    # Cada folha mostra a própria quantidade e área, mais o total do projeto.
+    assert "nesta folha: 60 módulos, ≈ 155,0 m²" in arranjo[1]
+    assert "nesta folha: 69 módulos, ≈ 166,8 m²" in arranjo[2]
+    for pg in (1, 2):
+        assert "Total do projeto: 129 módulos, ≈ 321,8 m² (folhas 01 e 02)" in arranjo[pg]
+    # Todo arranjo tem "mód. · m²", mesmo o estreito (ARRANJO 6 sai embaixo da cota).
+    resumos = [t for pg in (1, 2) for t in _textos(p, "arranjo", pg) if re.fullmatch(r"\d+ mód\. · [\d,]+ m²", t)]
+    assert len(resumos) == 6 and "12 mód. · 31,0 m²" in resumos

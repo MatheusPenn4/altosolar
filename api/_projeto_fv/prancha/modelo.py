@@ -34,12 +34,15 @@ MAX_STRINGS_POR_INVERSOR = 6
 ATENCAO_FORA_DO_LIMITE = {"mppt_corrente_imp"}
 
 
+from prancha.geo import TOLERANCIA_COORDENADAS_M, distancia_m, utm_para_latlon  # noqa: E402
+
+
 class PranchaIndisponivel(Exception):
     """A prancha não pode ser gerada com estes dados. `tipo` diz por quê."""
 
     def __init__(self, tipo: str, mensagem: str) -> None:
         super().__init__(mensagem)
-        self.tipo = tipo  # "nao_suportado" (além do que o desenho comporta) ou "dados_incompletos"
+        self.tipo = tipo  # "nao_suportado", "dados_incompletos" ou "coordenadas_divergentes"
         self.mensagem = mensagem
 
 
@@ -136,6 +139,8 @@ class CircuitoV:
     mppt: int
     strings: list[StringV]
     q: str
+    # Proteção por string (FS1, FS2…), uma por string, quando obrigatória ou informada.
+    f: list[str] = field(default_factory=list)
 
     @property
     def paralelo(self) -> bool:
@@ -164,6 +169,11 @@ class InversorV:
     @property
     def paralelo(self) -> bool:
         return any(c.paralelo for c in self.circuitos)
+
+    @property
+    def f_strings(self) -> list[str]:
+        """Proteções por string do inversor (FS1, FS2…), na ordem."""
+        return [f for c in self.circuitos for f in c.f]
 
     @property
     def fases_vivas(self) -> list[str]:
@@ -391,6 +401,19 @@ def montar_modelo(entrada: EntradaCalculo, resultado: dict[str, Any], doc: Docum
             "A prancha não desenha: " + lista_br(fase5) + ". Fale com o suporte para ampliar o desenho.",
         )
 
+    # Lat/long do documento (croqui, carimbo) tem de ser o mesmo ponto da UTM informada.
+    loc = dados.localizacao
+    if None not in (loc.fuso, loc.este, loc.norte, doc.latitude, doc.longitude):
+        ponto = utm_para_latlon(int(loc.fuso), loc.este, loc.norte)
+        dist = distancia_m(ponto, (doc.latitude, doc.longitude))
+        if dist > TOLERANCIA_COORDENADAS_M:
+            raise PranchaIndisponivel(
+                "coordenadas_divergentes",
+                f"A latitude/longitude ({br(doc.latitude, 5)}; {br(doc.longitude, 5)}) não corresponde à UTM do padrão "
+                f"(fuso {loc.fuso}: {br(ponto[0], 5)}; {br(ponto[1], 5)}), a {br(dist, 0)} m de distância. "
+                "Confira as coordenadas na etapa Localização e gere de novo.",
+            )
+
     # 2. Dados mínimos para desenhar (o resto aparece como "—").
     faltam: list[str] = []
     if not dados.inversores:
@@ -431,6 +454,7 @@ def montar_modelo(entrada: EntradaCalculo, resultado: dict[str, Any], doc: Docum
     mods = {mo.id: mo for mo in entrada.equipamentos.modulos if mo.id}
     proximo_m = 1
     proximo_q = 1
+    proximo_f = 1
     for i, inv in enumerate(dados.inversores):
         res = res_por_id[inv.id]
         e = eqs[inv.equipamento_id or ""]
@@ -452,6 +476,10 @@ def montar_modelo(entrada: EntradaCalculo, resultado: dict[str, Any], doc: Docum
             # Strings em paralelo são unidas antes da string box: um disjuntor CC por MPPT.
             circuitos.append(CircuitoV(mi + 1, do_mppt, f"Q{proximo_q}"))
             proximo_q += 1
+            # Proteção por string (NBR 16690): um dispositivo em cada string do paralelo.
+            if len(do_mppt) > 1 and (res["protecoes"].get("protecaoStringA") or {}).get("adotado") is not None:
+                circuitos[-1].f = [f"FS{proximo_f + j}" for j in range(len(do_mppt))]
+                proximo_f += len(do_mppt)
         # MPPTs do equipamento além dos descritos no projeto também ficam sem uso.
         sem_uso += list(range(len(inv.mppts) + 1, len(e.mppts) + 1))
         q_ca = f"Q{proximo_q}"

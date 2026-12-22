@@ -89,6 +89,7 @@ export default async function InteligenciaArtificialPage() {
 
       <ClaudeProjetoFvCard
         modeloInicial={configClaude.modelo}
+        esforcoInicial={configClaude.esforco}
         ativa={configClaude.ativa}
         chaveConfigurada={configClaude.chaveConfigurada}
         migrationAplicada={configClaude.migrationAplicada}

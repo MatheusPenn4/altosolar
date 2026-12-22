@@ -13,9 +13,9 @@ import { Button } from "@/app/painel/_components/ui/Button";
 import { cn } from "@/lib/utils";
 import { formatarUsd } from "@/lib/projetoFv/ia/precos";
 import type { AlertaImportacao } from "@/lib/projetoFv/ia/projeto";
+import { MENSAGEM_ARQUIVO_GRANDE, TAMANHO_MAXIMO_IMPORTACAO } from "@/lib/projetoFv/ia/limites";
 
 /** Limite do servidor (a Vercel recusa acima de 4,5 MB). */
-const TAMANHO_MAXIMO = 4 * 1024 * 1024;
 
 export interface UsoImportacao {
   modelo: string;
@@ -56,8 +56,8 @@ export function BotaoImportarPdf<T>({
   const [lendo, setLendo] = useState(false);
 
   async function enviar(arquivo: File) {
-    if (arquivo.size > TAMANHO_MAXIMO) {
-      onErro("Arquivo maior que 4 MB. Reduza o PDF (ou envie só as páginas necessárias) e tente de novo.");
+    if (arquivo.size > TAMANHO_MAXIMO_IMPORTACAO) {
+      onErro(MENSAGEM_ARQUIVO_GRANDE);
       return;
     }
     const form = new FormData();
@@ -95,7 +95,7 @@ export function BotaoImportarPdf<T>({
       />
       <Button variant="outline" size="sm" type="button" onClick={() => entrada.current?.click()} loading={lendo} disabled={desabilitado}>
         {!lendo && <Sparkles className="h-4 w-4" />}
-        {lendo ? "Lendo o documento… (até 1 min)" : rotulo}
+        {lendo ? "Lendo o documento… (até 2 min)" : rotulo}
       </Button>
     </>
   );

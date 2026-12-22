@@ -57,6 +57,7 @@
  "dados.inversores[].protecoes.dpsCcImaxKa: number|null",
  "dados.inversores[].protecoes.dpsCcInKa: number|null",
  "dados.inversores[].protecoes.dpsCcUcpvV: number|null",
+ "dados.inversores[].protecoes.protecaoStringA: number|null?",
  "dados.inversores[].protecoes: object",
  "dados.inversores[].status: enum(existente|novo)",
  "dados.inversores[]: object",

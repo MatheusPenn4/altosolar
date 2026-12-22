@@ -94,11 +94,16 @@ def _extra_topo(k: int) -> float:
     return 4.0 * k if k <= 2 else 3.0 * k
 
 
+def _extra_fusivel(inv: InversorV) -> float:
+    """Altura a mais acima das strings para desenhar a proteção por string."""
+    return 5.0 if inv.f_strings else 0.0
+
+
 def _altura_necessaria(inv: InversorV, passo_max: float = PASSO_MAX, altura_mod: float = ALTURA_MOD) -> float:
     k = len(inv.circuitos)
     n = max(s.n for s in inv.strings)
     pilha = (n - 1) * passo_max + altura_mod
-    return 12 + pilha + _extra_topo(k) + 2.4 + 5.2
+    return 12 + pilha + _extra_topo(k) + _extra_fusivel(inv) + 2.4 + 5.2
 
 
 def _geometria_pilha(n_max: int, disponivel: float, passo_max: float = PASSO_MAX,
@@ -190,6 +195,10 @@ def _textos_grupo(c, watt: str) -> list:
     ]
 
 
+def _maior_modulo(m: Modelo) -> int:
+    return max(s.m0 + s.n - 1 for inv in m.invs_folha for s in inv.strings)
+
+
 def linha_inversor(d: D, m: Modelo, inv: InversorV, r: float, H: float) -> None:
     k = len(inv.circuitos)
     grupos = grupos_de_strings(inv)
@@ -199,14 +208,15 @@ def linha_inversor(d: D, m: Modelo, inv: InversorV, r: float, H: float) -> None:
 
     tag_y = r + H - 5.2
     yb = r + 12
-    yt_max = tag_y - 2.4 - _extra_topo(k)
+    ext_f = _extra_fusivel(inv)
+    yt_max = tag_y - 2.4 - _extra_topo(k) - ext_f
     n_max = max(s.n for s in inv.strings)
     passo, h, resumida = _geometria_pilha(n_max, yt_max - yb, *_geometria_base(m))
     slots = 4 if resumida else n_max
     yt = yb + (slots - 1) * passo + h
 
     def loop_topo(i: int) -> float:
-        return yt + (4 + 4 * (k - 1 - i) if k <= 2 else 3 + 3 * (k - 1 - i))
+        return yt + ext_f + (4 + 4 * (k - 1 - i) if k <= 2 else 3 + 3 * (k - 1 - i))
 
     db = 4.0 if k <= 2 else (2.8 if k == 3 else 2.2)
 
@@ -221,7 +231,7 @@ def linha_inversor(d: D, m: Modelo, inv: InversorV, r: float, H: float) -> None:
     for i, (c, gr) in enumerate(zip(inv.circuitos, grupos)):
         cxs = [x + w / 2 for x in gr.xs]
         for s, x0 in zip(c.strings, gr.xs):
-            _string(d, s, x0, w, h, yt, passo, resumida, r + 0.8)
+            _string(d, s, x0, w, h, yt, passo, resumida, r + 0.8, _maior_modulo(m))
         # Strings em paralelo: unidas no alto (+) e embaixo (−) antes de seguir para a string box.
         topo, base = loop_topo(i), loop_base(i)
         d.wire([(cxs[0], topo), (lanes[i], topo), (lanes[i], nivel_pos[i]), (SB_X1, nivel_pos[i])], C_DCP, 0.4)
@@ -233,6 +243,10 @@ def linha_inversor(d: D, m: Modelo, inv: InversorV, r: float, H: float) -> None:
             if j > 0:
                 d.dot(cx, topo, C_DCP, 0.55)
                 d.dot(cx, base, C_DCN, 0.55)
+            if c.f:
+                # Proteção da string antes da união com as outras do MPPT.
+                d.fuse(cx, yt + 1.0, C_DCP)
+                d.text(cx + 1.2, yt + 1.7, c.f[j], 1.6, "FB", C_INK)
         watt = f"{inteiro_ou(c.strings[0].modulo.pmax_w)} W"
         linhas = [(t[0], t[1], t[2] or inv.cor) if isinstance(t, tuple) else (t, "F", C_INK) for t in _textos_grupo(c, watt)]
         # Um só tamanho para o bloco: o da linha que mais precisa reduzir.
@@ -242,10 +256,15 @@ def linha_inversor(d: D, m: Modelo, inv: InversorV, r: float, H: float) -> None:
     _resto_da_linha(d, m, inv, r, H, k, nivel_pos, nivel_neg, tag_y)
 
 
-def _string(d: D, s, x0: float, w: float, h: float, yt: float, passo: float, resumida: bool, y_pe: float) -> None:
+def _string(d: D, s, x0: float, w: float, h: float, yt: float, passo: float, resumida: bool, y_pe: float,
+            maior_numero: int) -> None:
     """Módulos de uma string (do + no alto ao − embaixo) e a equipotencialização das molduras."""
     cx = x0 + w / 2
     watt = f"{inteiro_ou(s.modulo.pmax_w)} W"
+    # Mesma fonte em todos os módulos da folha: a do maior número (M100 em diante é mais largo).
+    fs, cabe = d.fonte_modulo(w, h, f"M{maior_numero}", watt)
+    if not cabe:
+        fs = None
     if resumida:
         # M1, M2, ⋮, Mn
         posicoes = [(0, s.m0), (1, s.m0 + 1), (3, s.m0 + s.n - 1)]
@@ -255,7 +274,7 @@ def _string(d: D, s, x0: float, w: float, h: float, yt: float, passo: float, res
     for slot, numero in posicoes:
         y = yt - h - slot * passo
         ys.append(y)
-        d.module(x0, y, w, h, f"M{numero}", watt)
+        d.module(x0, y, w, h, f"M{numero}", watt, fs=fs)
     if resumida:
         d.line(cx, ys[0], cx, ys[1] + h, C_INK, 0.3)
         d.line(cx, ys[1], cx, ys[2] + h, C_INK, 0.3, dash=[0.8, 0.8])
@@ -296,7 +315,8 @@ def _resto_da_linha(d: D, m: Modelo, inv: InversorV, r: float, H: float, k: int,
         (f"STRING BOX CC-{inv.numero}{m.sufixo(inv, feminino=True)}", "FB", C_INK),
         f"{faixa_numeros(inv.q_sb)}: disj. CC bipolar {iu(inv.prot('disjuntorCcA'), 'A')} – {iu(inv.prot('disjuntorCcVcc'), 'Vcc')}",
         _desc_dps_cc(inv),
-    ]
+    ] + ([f"{faixa_numeros(inv.f_strings)} (nas strings): fusível gPV {iu(inv.prot('protecaoStringA'), 'A')} – "
+          f"{iu(inv.prot('disjuntorCcVcc'), 'Vcc')}"] if inv.f_strings else [])
     d.lines(SB_X0, r + 92.3, sb_linhas, 2.15, 2.8, maxw=INV_X - SB_X0 - 3)
 
     # ---------------- INVERSOR ----------------

@@ -32,6 +32,19 @@ class Bloco:
     altura: float
     x: float = 0.0
     y: float = 0.0  # base dos módulos
+    nome: str = ""
+    sub: str = ""  # "20 mód. · 52,3 m²"
+    sub_abaixo: bool = False  # não cabe ao lado do nome: vai embaixo da cota
+
+
+SUB_FS, NOME_FS, EXTRA_SUB = 1.9, 2.1, 3.0
+
+
+def _posicionar_sub(d: D, b: Bloco, fator: float) -> None:
+    """O resumo vai ao lado do nome; num bloco estreito, embaixo da cota de largura."""
+    W = b.largura * fator
+    largura_nome = min(d.tw(b.nome, NOME_FS, "FB"), W + 7)
+    b.sub_abaixo = largura_nome + 2 + d.tw(b.sub, SUB_FS) > W + 7
 
 
 def _cores(m: Modelo, inv: InversorV) -> list:
@@ -47,16 +60,19 @@ def _dim_modulo(inv: InversorV) -> tuple[float, float] | None:
     return max(a for a, _ in dims) / 1000, max(b for _, b in dims) / 1000
 
 
-def _empacotar(blocos: list[Bloco], fator: float) -> tuple[bool, float, float]:
+def _empacotar(blocos: list[Bloco], fator: float, d: D | None = None) -> tuple[bool, float, float]:
     """Prateleiras da esquerda para a direita, de cima para baixo.
-    Cada bloco ocupa: nome acima (+4), cota abaixo (−7) e cota lateral (+7).
+    Cada bloco ocupa: nome acima (+4), cota abaixo (−7, mais uma linha se o resumo
+    vai embaixo) e cota lateral (+7).
     Retorna (coube, x livre na última prateleira, y da base da última prateleira)."""
     x = AREA_X0
     topo = AREA_TOPO
     alt_prateleira = 0.0
     for b in blocos:
+        if d is not None:
+            _posicionar_sub(d, b, fator)
         larg = b.largura * fator + 7
-        alt = b.altura * fator + 4 + 7
+        alt = b.altura * fator + 4 + 7 + (EXTRA_SUB if b.sub_abaixo else 0)
         if x + larg > AREA_X1 and x > AREA_X0:
             topo -= alt_prateleira + 2
             x = AREA_X0
@@ -86,18 +102,22 @@ def arranjo(d: D, m: Modelo) -> None:
     blocos = []
     for inv, (wm, hm) in zip(invs, dims):
         n = max(s.n for s in inv.strings)
-        blocos.append(Bloco(inv, n * wm, len(inv.strings) * hm))
+        nome = m.titulo_arranjo(inv).replace("– EXISTENTE", "– existente").replace("– AMPLIAÇÃO", "– ampliação")
+        sub = f"{sum(s.n for s in inv.strings)} mód. · {br(inv.res.get('areaM2') or 0, 1)} m²"
+        blocos.append(Bloco(inv, n * wm, len(inv.strings) * hm, nome=nome, sub=sub))
 
+    # Com duas folhas a nota ganha a linha do total do projeto.
+    info_alt = INFO_ALT + (2.75 if m.folhas > 1 else 0)
     escolhida = None
     for esc in ESCALAS:
         fator = 1000 / esc
-        coube, x_livre, base = _empacotar(blocos, fator)
+        coube, x_livre, base = _empacotar(blocos, fator, d)
         if not coube:
             continue
         # Texto de resumo: à direita da última prateleira ou abaixo dela.
         if AREA_X1 - x_livre >= INFO_LARG:
             info = (x_livre, blocos[-1].y + blocos[-1].altura * fator)
-        elif base - INFO_ALT - 2 >= AREA_BASE:
+        elif base - info_alt - 2 >= AREA_BASE:
             info = (AREA_X0, base - 2)
         else:
             continue
@@ -106,8 +126,8 @@ def arranjo(d: D, m: Modelo) -> None:
     if escolhida is None:
         esc = ESCALAS[-1]
         fator = 1000 / esc
-        _empacotar(blocos, fator)
-        info = (AREA_X0, AREA_BASE + INFO_ALT)
+        _empacotar(blocos, fator, d)
+        info = (AREA_X0, AREA_BASE + info_alt)
     else:
         esc, fator, info = escolhida
     d.title(694, 384, "ARRANJO FOTOVOLTAICO", 3.8, f"esquemático – esc. 1:{esc}")
@@ -129,13 +149,12 @@ def arranjo(d: D, m: Modelo) -> None:
         d.text(b.x + W / 2, b.y - 5.0, f"{br(b.largura, 2)} m", 1.9, "F", C_INK, "c")
         d.line(b.x + W + 2, b.y, b.x + W + 2, b.y + H, C_INK, 0.2)
         d.text(b.x + W + 4.6, b.y + H / 2, f"{br(b.altura, 2)} m", 1.9, "F", C_INK, "c", rot=90)
-        nome = m.titulo_arranjo(b.inv).replace("ARRANJO", "ARRANJO").replace("– EXISTENTE", "– existente").replace("– AMPLIAÇÃO", "– ampliação")
-        n_mod = sum(s.n for s in b.inv.strings)
-        sub = f"{n_mod} mód. · {br(b.inv.res.get('areaM2') or 0, 1)} m²"
-        d.text(b.x, b.y + H + 2.0, nome, 2.1, "FB", maxw=W + 7)
-        largura_nome = min(d.tw(nome, 2.1, "FB"), W + 7)
-        if b.x + largura_nome + 2 + d.tw(sub, 1.9) <= b.x + W + 7:
-            d.text(b.x + largura_nome + 2, b.y + H + 2.0, sub, 1.9, "F", C_GRY)
+        d.text(b.x, b.y + H + 2.0, b.nome, NOME_FS, "FB", maxw=W + 7)
+        if b.sub_abaixo:
+            d.text(b.x + W / 2, b.y - 5.0 - EXTRA_SUB + 0.4, b.sub, SUB_FS, "F", C_GRY, "c", maxw=W + 7)
+        else:
+            largura_nome = min(d.tw(b.nome, NOME_FS, "FB"), W + 7)
+            d.text(b.x + largura_nome + 2, b.y + H + 2.0, b.sub, SUB_FS, "F", C_GRY)
 
     # Legenda de cores (uma por status/string em uso).
     xx = 698.0
@@ -159,9 +178,17 @@ def arranjo(d: D, m: Modelo) -> None:
     mods = m.descricao_modulos(invs)
     dims_txt = sorted({f"{br(s.modulo.comprimento_mm or 0, 0).replace('.', '')} × {br(s.modulo.largura_mm or 0, 0).replace('.', '')} mm"
                        for i in invs for s in i.strings})
-    area = m.totais.get("areaM2")
+    area_folha = sum(i.res.get("areaM2") or 0 for i in invs)
     linhas = [(" + ".join(mods) if len(mods) > 1 else mods[0].replace(" × ", " módulos ", 1), "FB", C_INK)]
-    linhas.append(f"{' / '.join(dims_txt)} cada – área total ≈ {br(area or 0, 1)} m²" if total_mod > 1 else f"{dims_txt[0]} – área {br(area or 0, 1)} m²")
+    if m.folhas > 1:
+        # Quantidade e área desta folha, e o total do projeto (as duas folhas).
+        linhas.append(f"{' / '.join(dims_txt)} cada – nesta folha: {total_mod} módulos, ≈ {br(area_folha, 1)} m²")
+        linhas.append((f"Total do projeto: {m.totais.get('modulos')} módulos, ≈ {br(m.totais.get('areaM2') or 0, 1)} m² "
+                       f"(folhas 01 e 02)", "FB", C_INK))
+    elif total_mod > 1:
+        linhas.append(f"{' / '.join(dims_txt)} cada – área total ≈ {br(area_folha, 1)} m²")
+    else:
+        linhas.append(f"{dims_txt[0]} – área {br(area_folha, 1)} m²")
     linhas += ["Módulos em retrato; contorno = string.", "Posição, azimute e inclinação conforme",
                "o local de instalação – confirmar em campo.", "Azimute ideal: Norte (0°)."]
     d.lines(info[0], info[1] - 2.0, linhas, 1.95, 2.75, maxw=827 - info[0])

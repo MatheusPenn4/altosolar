@@ -114,6 +114,9 @@ def faltas_explicitas(m: Modelo) -> list[str]:
         for campo, rotulo in PROTECOES:
             if inv.prot(campo) is None:
                 faltas.append(f"{rot} – Proteções: {rotulo}")
+        obrigatoria = any((mp.get("protecaoString") or {}).get("obrigatoria") for mp in inv.res["mppts"])
+        if obrigatoria and inv.prot("protecaoStringA") is None:
+            faltas.append(f"{rot} – Proteções: proteção por string (fusível gPV)")
         for campo, rotulo in CABOS:
             if inv.cabo(campo) is None:
                 faltas.append(f"{rot} – Cabos: {rotulo}")

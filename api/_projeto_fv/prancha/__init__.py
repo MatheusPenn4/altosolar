@@ -19,7 +19,7 @@ from prancha.secoes.padrao import padrao
 from prancha.secoes.quadro_carimbo import carimbo, quadro
 from prancha.secoes.unifilar import unifilar
 
-VERSAO_PRANCHA = "1.3.0"
+VERSAO_PRANCHA = "1.4.0"
 
 __all__ = ["PranchaIndisponivel", "Prancha", "gerar_prancha", "VERSAO_PRANCHA", "nome_arquivo"]
 

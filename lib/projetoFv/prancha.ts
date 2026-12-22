@@ -131,10 +131,17 @@ export type TipoErroPrancha =
   | "formato"
   | "nao_suportado"
   | "dados_incompletos"
+  | "coordenadas_divergentes"
   | "desconhecido";
 
 /** Status HTTP de cada tipo de erro do gerador (o resto é 500). */
-export const STATUS_ERRO_PRANCHA: Record<string, number> = { validacao: 422, nao_suportado: 422, dados_incompletos: 422, rede: 502 };
+export const STATUS_ERRO_PRANCHA: Record<string, number> = {
+  validacao: 422,
+  nao_suportado: 422,
+  dados_incompletos: 422,
+  coordenadas_divergentes: 422,
+  rede: 502,
+};
 
 export class ErroPrancha extends Error {
   constructor(message: string, public readonly tipo: TipoErroPrancha) {

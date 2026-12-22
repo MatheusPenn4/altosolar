@@ -43,7 +43,7 @@ function Horario({ iso }: { iso: string }) {
   useEffect(() => {
     setTexto(new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }));
   }, [iso]);
-  return <span className="tabular-nums">{texto}</span>;
+  return <span className="tabular-nums text-slate-500">{texto}</span>;
 }
 
 export function EventosRecentes({ eventos }: { eventos: EventoIA[] }) {

@@ -25,12 +25,13 @@ import {
 } from "@/lib/projetoFv/ia/esquemas";
 import type * as z from "zod";
 import { camposPreenchidosEquipamento } from "@/lib/projetoFv/ia/equipamento";
-import { TAMANHO_MAXIMO_IMPORTACAO, lerConfigImportacaoIa, registrarUsoIa, tipoDoArquivo } from "@/lib/projetoFv/ia/servidor";
+import { MENSAGEM_ARQUIVO_GRANDE, PRAZO_IA_MS, TAMANHO_MAXIMO_IMPORTACAO, lerConfigImportacaoIa, registrarUsoIa, tipoDoArquivo } from "@/lib/projetoFv/ia/servidor";
 import { usuarioAtual } from "@/lib/projetoFv/servidor";
 
 export const runtime = "nodejs";
-export const maxDuration = 60;
-const PRAZO_IA_MS = 52_000;
+// Fluid compute: até 300 s por função. 120 s cobre leituras com esforço alto;
+// a chamada à Anthropic tem prazo de 110 s (PRAZO_IA_MS) para sobrar tempo à resposta.
+export const maxDuration = 120;
 const BUCKET = "equipamentos-fontes";
 
 export async function POST(request: NextRequest) {
@@ -46,7 +47,7 @@ export async function POST(request: NextRequest) {
   const tipoEquip = form?.get("tipo");
   if (tipoEquip !== "modulo" && tipoEquip !== "inversor") return NextResponse.json({ erro: "Tipo de equipamento inválido." }, { status: 400 });
   if (!(arquivo instanceof File)) return NextResponse.json({ erro: "Nenhum arquivo enviado." }, { status: 400 });
-  if (arquivo.size > TAMANHO_MAXIMO_IMPORTACAO) return NextResponse.json({ erro: "Arquivo maior que 4 MB. Reduza o PDF ou a foto." }, { status: 400 });
+  if (arquivo.size > TAMANHO_MAXIMO_IMPORTACAO) return NextResponse.json({ erro: MENSAGEM_ARQUIVO_GRANDE }, { status: 400 });
   const bytes = Buffer.from(await arquivo.arrayBuffer());
   const tipo = tipoDoArquivo(bytes);
   if (!tipo) return NextResponse.json({ erro: "Envie um PDF ou uma imagem (PNG, JPG ou WEBP)." }, { status: 400 });
@@ -64,7 +65,8 @@ export async function POST(request: NextRequest) {
   const { data: usados } = await supabase.from(tabela).select("id, fabricante, modelo").eq("fonte_sha256", sha256);
   const jaCadastrados = (usados ?? []).map((e) => ({ id: e.id as string, nome: `${e.fabricante} ${e.modelo}` }));
 
-  const versao = tipoEquip === "modulo" ? VERSAO_EXTRACAO_MODULO : VERSAO_EXTRACAO_INVERSOR;
+  // Mudar o modelo ou o esforço faz uma leitura nova (a do cache pode ter vindo fraca).
+  const versao = `${tipoEquip === "modulo" ? VERSAO_EXTRACAO_MODULO : VERSAO_EXTRACAO_INVERSOR}|${config.modelo}|${config.esforco}`;
   const esquema = tipoEquip === "modulo" ? extracaoModuloSchema : extracaoInversorSchema;
   const operacao = tipoEquip === "modulo" ? "pv_importar_modulo" : "pv_importar_inversor";
 
@@ -87,6 +89,7 @@ export async function POST(request: NextRequest) {
     instrucoes: tipoEquip === "modulo" ? INSTRUCOES_MODULO : INSTRUCOES_INVERSOR,
     esquema: esquema as z.ZodType<ExtracaoModulo | ExtracaoInversor>,
     prazoMs: PRAZO_IA_MS,
+    esforco: config.esforco,
   });
 
   const campos = r.ok ? camposPreenchidosEquipamento(r.dados) : null;

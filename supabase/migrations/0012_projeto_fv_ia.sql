@@ -17,12 +17,15 @@ begin;
 -- -----------------------------------------------------------------------------
 alter table pv_configuracoes
   add column ia_importacao_ativa boolean not null default false,
-  add column ia_modelo text not null default 'claude-sonnet-5-6';
+  add column ia_modelo text not null default 'claude-sonnet-5-6',
+  add column ia_esforco text not null default 'low' check (ia_esforco in ('low', 'medium', 'high'));
 
 comment on column pv_configuracoes.ia_importacao_ativa is
   'Mostra o botão "Importar de PDF" no projeto e no cadastro de equipamentos. Desligado por padrão.';
 comment on column pv_configuracoes.ia_modelo is
   'Modelo do Claude usado na leitura dos PDFs (ID exato da Anthropic). Alterado em Configurações → Inteligência Artificial.';
+comment on column pv_configuracoes.ia_esforco is
+  'Esforço de raciocínio do Claude na leitura (low, medium, high). Mais alto lê melhor documentos difíceis, mas demora e custa mais.';
 
 -- -----------------------------------------------------------------------------
 -- Log de uso: tokens, custo e campos extraídos de cada chamada (ai_events).

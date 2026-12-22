@@ -5,6 +5,7 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { chaveAnthropicConfigurada, type CategoriaErroClaude, type MimeArquivoIA, type UsoChamada } from "./claude";
+import { ESFORCO_PADRAO, esforcoValido, type EsforcoIa } from "./limites";
 import { MODELO_PADRAO } from "./precos";
 
 export interface ConfigImportacaoIa {
@@ -13,6 +14,8 @@ export interface ConfigImportacaoIa {
   /** Chave liga/desliga em Configurações → Projeto FV. */
   ativa: boolean;
   modelo: string;
+  /** Esforço de raciocínio na leitura (padrão: baixo). */
+  esforco: EsforcoIa;
   /** ANTHROPIC_API_KEY existe no servidor (o valor nunca sai daqui). */
   chaveConfigurada: boolean;
   /** O botão "Importar de PDF" aparece. */
@@ -21,18 +24,15 @@ export interface ConfigImportacaoIa {
 
 export async function lerConfigImportacaoIa(supabase: SupabaseClient): Promise<ConfigImportacaoIa> {
   const chaveConfigurada = chaveAnthropicConfigurada();
-  const { data, error } = await supabase.from("pv_configuracoes").select("ia_importacao_ativa, ia_modelo").maybeSingle();
-  if (error || !data) return { migrationAplicada: false, ativa: false, modelo: MODELO_PADRAO, chaveConfigurada, disponivel: false };
+  const { data, error } = await supabase.from("pv_configuracoes").select("ia_importacao_ativa, ia_modelo, ia_esforco").maybeSingle();
+  if (error || !data)
+    return { migrationAplicada: false, ativa: false, modelo: MODELO_PADRAO, esforco: ESFORCO_PADRAO, chaveConfigurada, disponivel: false };
   const ativa = data.ia_importacao_ativa === true;
   const modelo = typeof data.ia_modelo === "string" && data.ia_modelo.trim() ? data.ia_modelo.trim() : MODELO_PADRAO;
-  return { migrationAplicada: true, ativa, modelo, chaveConfigurada, disponivel: ativa && chaveConfigurada };
+  return { migrationAplicada: true, ativa, modelo, esforco: esforcoValido(data.ia_esforco), chaveConfigurada, disponivel: ativa && chaveConfigurada };
 }
 
-/**
- * A Vercel recusa requisições com mais de 4,5 MB antes de chegarem ao código;
- * o limite aqui fica um pouco abaixo para a mensagem ser a nossa.
- */
-export const TAMANHO_MAXIMO_IMPORTACAO = 4 * 1024 * 1024;
+export { MENSAGEM_ARQUIVO_GRANDE, PRAZO_IA_MS, TAMANHO_MAXIMO_IMPORTACAO } from "./limites";
 
 const ASSINATURAS: { mime: MimeArquivoIA; ext: string; confere: (b: Buffer) => boolean }[] = [
   { mime: "application/pdf", ext: "pdf", confere: (b) => b.subarray(0, 5).toString("latin1") === "%PDF-" },

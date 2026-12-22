@@ -7,6 +7,7 @@ import { Button } from "@/app/painel/_components/ui/Button";
 import { Card, CardHeader } from "@/app/painel/_components/ui/Card";
 import { Input, Select } from "@/app/painel/_components/ui/Field";
 import { useToast } from "@/app/painel/_components/ui/Toast";
+import { ESFORCOS_IA, LABEL_ESFORCO, type EsforcoIa } from "@/lib/projetoFv/ia/limites";
 import { MODELOS_CLAUDE, precoDoModelo } from "@/lib/projetoFv/ia/precos";
 import { salvarModeloClaudeAction, testarConexaoClaudeAction } from "../actionsClaude";
 
@@ -16,11 +17,13 @@ const usd = (v: number) => `US$ ${v.toLocaleString("pt-BR", { maximumFractionDig
 /** Claude (Anthropic) usado só no "Importar de PDF" do Projeto FV. */
 export function ClaudeProjetoFvCard({
   modeloInicial,
+  esforcoInicial,
   ativa,
   chaveConfigurada,
   migrationAplicada,
 }: {
   modeloInicial: string;
+  esforcoInicial: EsforcoIa;
   ativa: boolean;
   chaveConfigurada: boolean;
   migrationAplicada: boolean;
@@ -28,7 +31,8 @@ export function ClaudeProjetoFvCard({
   const conhecido = precoDoModelo(modeloInicial) != null;
   const [escolha, setEscolha] = useState(conhecido ? modeloInicial : OUTRO);
   const [outro, setOutro] = useState(conhecido ? "" : modeloInicial);
-  const [salvo, setSalvo] = useState(modeloInicial);
+  const [esforco, setEsforco] = useState<EsforcoIa>(esforcoInicial);
+  const [salvo, setSalvo] = useState({ modelo: modeloInicial, esforco: esforcoInicial });
   const [teste, setTeste] = useState<{ ok: boolean; texto: string } | null>(null);
   const [salvando, iniciarSalvar] = useTransition();
   const [testando, iniciarTeste] = useTransition();
@@ -38,10 +42,10 @@ export function ClaudeProjetoFvCard({
 
   function salvar() {
     iniciarSalvar(async () => {
-      const r = await salvarModeloClaudeAction(modelo);
+      const r = await salvarModeloClaudeAction(modelo, esforco);
       if (r.sucesso) {
-        setSalvo(modelo);
-        notificar("sucesso", "Modelo salvo.");
+        setSalvo({ modelo, esforco });
+        notificar("sucesso", "Modelo e esforço salvos.");
       } else notificar("erro", r.erro);
     });
   }
@@ -65,7 +69,7 @@ export function ClaudeProjetoFvCard({
         </p>
       ) : (
         <div className="flex flex-col gap-4">
-          <ul className="flex flex-col gap-1 text-sm">
+          <ul className="flex flex-col gap-1 text-sm text-slate-700">
             <li className="flex items-center gap-2">
               {chaveConfigurada ? <CheckCircle2 className="h-4 w-4 text-emerald-600" /> : <XCircle className="h-4 w-4 text-red-600" />}
               {chaveConfigurada ? "Chave configurada no servidor." : "ANTHROPIC_API_KEY não encontrada no servidor."}
@@ -90,6 +94,16 @@ export function ClaudeProjetoFvCard({
                 <option value={OUTRO}>Outro (digitar o ID)</option>
               </Select>
             </label>
+            <label className="flex flex-col gap-1.5 text-sm">
+              <span className="font-medium text-slate-700">Esforço de leitura</span>
+              <Select value={esforco} onChange={(e) => setEsforco(e.target.value as EsforcoIa)} aria-label="Esforço do Claude">
+                {ESFORCOS_IA.map((v) => (
+                  <option key={v} value={v}>
+                    {LABEL_ESFORCO[v]}
+                  </option>
+                ))}
+              </Select>
+            </label>
             {escolha === OUTRO && (
               <label className="flex flex-col gap-1.5 text-sm">
                 <span className="font-medium text-slate-700">ID exato do modelo na Anthropic</span>
@@ -104,8 +118,8 @@ export function ClaudeProjetoFvCard({
             {modelo === "claude-sonnet-5-6" && " Se o filtro de segurança recusar um documento, a Anthropic repete automaticamente no Claude Sonnet 5.5 (mesmo preço)."}
           </p>
           <div className="flex flex-wrap items-center gap-3">
-            <Button onClick={salvar} loading={salvando} disabled={modelo === salvo || !modelo}>
-              Salvar modelo
+            <Button onClick={salvar} loading={salvando} disabled={(modelo === salvo.modelo && esforco === salvo.esforco) || !modelo}>
+              Salvar modelo e esforço
             </Button>
             <Button variant="outline" onClick={testar} loading={testando} disabled={!modelo}>
               Testar conexão
@@ -116,6 +130,10 @@ export function ClaudeProjetoFvCard({
               </span>
             )}
           </div>
+          <p className="text-xs text-slate-500">
+            Esforço: comece no baixo. Se a leitura vier incompleta, suba para médio ou alto e importe de novo — leva mais tempo (até 2 min) e
+            gasta mais tokens. Um datasheet já lido é lido de novo quando o modelo ou o esforço muda.
+          </p>
           <p className="text-xs text-slate-500">O teste consulta a lista de modelos da Anthropic: confere a chave e o ID sem gastar tokens.</p>
         </div>
       )}

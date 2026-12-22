@@ -107,6 +107,8 @@ class MpptProjeto(_Modelo):
 
 class ProtecoesInversor(_Modelo):
     disjuntor_cc_a: NumPos
+    # Proteção por string (só com strings em paralelo, NBR 16690). Ausente em projetos antigos.
+    protecao_string_a: NumPos = None
     disjuntor_cc_vcc: NumPos
     dps_cc_ucpv_v: NumPos
     dps_cc_in_ka: NumPos
