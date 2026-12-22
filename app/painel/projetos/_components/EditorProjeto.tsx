@@ -22,6 +22,7 @@ import { EtapaProtecoes } from "./editor/EtapaProtecoes";
 import { EtapaDemais } from "./editor/EtapaDemais";
 import { AlertasCalculo, EtapaVerificacoes, type EstadoVerificacao } from "./editor/Verificacoes";
 import { EtapaPrancha, type RevisaoEmitida } from "./editor/EtapaPrancha";
+import { ImportarPdfProjeto } from "./ImportarPdfProjeto";
 
 export interface ProjetoCabecalho {
   id: string;
@@ -58,6 +59,7 @@ export function EditorProjeto({
   kitProtecoes,
   sateliteDisponivel,
   revisoes,
+  importacaoIaDisponivel = false,
 }: {
   projeto: ProjetoCabecalho;
   dadosIniciais: DadosProjeto;
@@ -71,6 +73,8 @@ export function EditorProjeto({
   /** Há chave do Google Maps no servidor (a chave nunca vem para o navegador). */
   sateliteDisponivel: boolean;
   revisoes: RevisaoEmitida[];
+  /** "Importar de PDF" ligado em Configurações → Projeto FV e chave da Anthropic no servidor. */
+  importacaoIaDisponivel?: boolean;
 }) {
   const router = useRouter();
   const catalogo = useMemo(() => montarCatalogo(catalogoCompleto), [catalogoCompleto]);
@@ -251,8 +255,11 @@ export function EditorProjeto({
             {dados.uc.municipio && ` · ${dados.uc.municipio}`} · {dados.tipo === "ampliacao" ? "Ampliação" : "Projeto novo"}
           </p>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <IndicadorSalvamento estado={salvamento} />
+          {importacaoIaDisponivel && !somenteLeitura && !bloqueadoPorLeitura && (
+            <ImportarPdfProjeto projetoId={projeto.id} dados={dados} alterar={alterar} catalogo={catalogoCompleto} kit={kitProtecoes} />
+          )}
           <Button variant="outline" size="sm" onClick={() => setConfirmarArquivo(true)} loading={arquivando}>
             {somenteLeitura ? <ArchiveRestore className="h-4 w-4" /> : <Archive className="h-4 w-4" />}
             {somenteLeitura ? "Desarquivar" : "Arquivar"}

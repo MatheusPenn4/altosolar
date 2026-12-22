@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { inversorDaLinha } from "@/lib/projetoFv/equipamentos";
+import { lerConfigImportacaoIa } from "@/lib/projetoFv/ia/servidor";
 import { usuarioAtual } from "@/lib/projetoFv/servidor";
 import { InversorForm } from "../../_components/InversorForm";
 import { BotaoAtivo } from "../../_components/BotaoAtivo";
@@ -12,6 +13,7 @@ export default async function InversorPage({ params }: { params: Promise<{ id: s
   const { supabase, admin } = await usuarioAtual();
   const { data } = await supabase.from("pv_inversores").select("*").eq("id", id).maybeSingle();
   if (!data) notFound();
+  const { disponivel: importacaoIa } = await lerConfigImportacaoIa(supabase);
   const inversor = inversorDaLinha(data);
 
   return (
@@ -25,7 +27,7 @@ export default async function InversorPage({ params }: { params: Promise<{ id: s
         </div>
         {admin && <BotaoAtivo tipo="inversor" id={id} ativo={inversor.ativo} />}
       </div>
-      <InversorForm inicial={inversor} podeEditar={admin} />
+      <InversorForm inicial={inversor} podeEditar={admin} importacaoIa={importacaoIa} />
       <Historico tabela="pv_inversores" id={id} />
     </div>
   );

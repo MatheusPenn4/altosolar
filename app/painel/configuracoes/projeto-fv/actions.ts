@@ -22,3 +22,20 @@ export async function salvarKitProtecoesAction(kit: KitProtecoes): Promise<{ suc
   revalidatePath("/painel/configuracoes/projeto-fv");
   return { sucesso: true };
 }
+
+/** Liga/desliga o "Importar de PDF" com IA (começa desligado). */
+export async function salvarImportacaoIaAction(ativa: boolean): Promise<{ sucesso: true } | { sucesso: false; erro: string }> {
+  const { supabase, user, admin } = await usuarioAtual();
+  if (!user) return { sucesso: false, erro: "Sessão expirada. Entre de novo." };
+  if (!admin) return { sucesso: false, erro: "Somente administradores podem ligar ou desligar a importação com IA." };
+
+  const { data, error } = await supabase
+    .from("pv_configuracoes")
+    .update({ ia_importacao_ativa: ativa === true })
+    .eq("unica", true)
+    .select("id");
+  if (error || !data?.length) return { sucesso: false, erro: "Não foi possível salvar. A migration 0012 já foi aplicada?" };
+
+  revalidatePath("/painel/configuracoes/projeto-fv");
+  return { sucesso: true };
+}

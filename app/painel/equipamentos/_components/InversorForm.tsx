@@ -20,6 +20,7 @@ import {
   type InversorFormValues,
   type MpptEquipamento,
 } from "@/lib/projetoFv/equipamentos";
+import { ImportarPdfEquipamento } from "./ImportarPdfEquipamento";
 import { salvarInversorAction } from "../actions";
 import { AvisoSomenteLeitura, CampoNumero, CartaoConfirmacoes, CartaoFonte, PainelPendencias, errosDoZod, type Erros } from "./Comuns";
 
@@ -38,7 +39,7 @@ function SimNao({ valor, onValor, disabled }: { valor: boolean | null; onValor: 
   );
 }
 
-export function InversorForm({ inicial, podeEditar }: { inicial: InversorFormValues; podeEditar: boolean }) {
+export function InversorForm({ inicial, podeEditar, importacaoIa = false }: { inicial: InversorFormValues; podeEditar: boolean; importacaoIa?: boolean }) {
   const router = useRouter();
   const { notificar } = useToast();
   const [v, setV] = useState<InversorFormValues>(inicial);
@@ -86,6 +87,7 @@ export function InversorForm({ inicial, podeEditar }: { inicial: InversorFormVal
   return (
     <div className="flex flex-col gap-6">
       {ro && <AvisoSomenteLeitura />}
+      {podeEditar && importacaoIa && <ImportarPdfEquipamento tipo="inversor" valores={v} onAplicar={setV} />}
       <PainelPendencias pendencias={pendencias} />
 
       <Card>

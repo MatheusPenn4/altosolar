@@ -8,10 +8,11 @@ import { Card, CardHeader } from "@/app/painel/_components/ui/Card";
 import { FieldWrapper, Input, TextArea } from "@/app/painel/_components/ui/Field";
 import { useToast } from "@/app/painel/_components/ui/Toast";
 import { CAMPOS_MODULO, moduloSchema, pendenciasModulo, type ModuloFormValues } from "@/lib/projetoFv/equipamentos";
+import { ImportarPdfEquipamento } from "./ImportarPdfEquipamento";
 import { salvarModuloAction } from "../actions";
 import { AvisoSomenteLeitura, CampoNumero, CartaoConfirmacoes, CartaoFonte, PainelPendencias, errosDoZod, type Erros } from "./Comuns";
 
-export function ModuloForm({ inicial, podeEditar }: { inicial: ModuloFormValues; podeEditar: boolean }) {
+export function ModuloForm({ inicial, podeEditar, importacaoIa = false }: { inicial: ModuloFormValues; podeEditar: boolean; importacaoIa?: boolean }) {
   const router = useRouter();
   const { notificar } = useToast();
   const [v, setV] = useState<ModuloFormValues>(inicial);
@@ -56,6 +57,7 @@ export function ModuloForm({ inicial, podeEditar }: { inicial: ModuloFormValues;
   return (
     <div className="flex flex-col gap-6">
       {!podeEditar && <AvisoSomenteLeitura />}
+      {podeEditar && importacaoIa && <ImportarPdfEquipamento tipo="modulo" valores={v} onAplicar={setV} />}
       <PainelPendencias pendencias={pendencias} />
 
       <Card>

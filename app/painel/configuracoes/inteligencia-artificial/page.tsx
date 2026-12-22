@@ -6,7 +6,9 @@ import { COLUNAS_CONFIG_SEM_CREDENCIAL } from "@/lib/ai/constantes";
 import { ProviderConfigCard } from "./_components/ProviderConfigCard";
 import { ProviderConfigForm } from "./_components/ProviderConfigForm";
 import { ConfiguracoesGlobaisForm } from "./_components/ConfiguracoesGlobaisForm";
-import { EventosRecentes } from "./_components/EventosRecentes";
+import { EventosRecentes, type EventoIA } from "./_components/EventosRecentes";
+import { ClaudeProjetoFvCard } from "./_components/ClaudeProjetoFvCard";
+import { lerConfigImportacaoIa } from "@/lib/projetoFv/ia/servidor";
 
 export const metadata = { title: "Inteligência Artificial" };
 
@@ -37,7 +39,7 @@ export default async function InteligenciaArtificialPage() {
     );
   }
 
-  const [{ data: configs }, { data: settings }, { data: eventos }] = await Promise.all([
+  const [{ data: configs }, { data: settings }, eventos, configClaude] = await Promise.all([
     supabase
       .from("ai_provider_configs")
       .select(COLUNAS_CONFIG_SEM_CREDENCIAL)
@@ -47,13 +49,8 @@ export default async function InteligenciaArtificialPage() {
       .select("ai_fallback_automatico, ai_max_tentativas_por_provider, ai_max_fallbacks, ai_timeout_ms")
       .eq("id", true)
       .maybeSingle(),
-    supabase
-      .from("ai_events")
-      // ai_events tem duas FKs para ai_provider_configs (provider_config_id e
-      // fallback_de_config_id) — precisa desambiguar qual delas embutir.
-      .select("id, provider, modelo, operacao, resultado, categoria_erro, mensagem, created_at, ai_provider_configs!provider_config_id(nome)")
-      .order("created_at", { ascending: false })
-      .limit(20),
+    carregarEventos(supabase),
+    lerConfigImportacaoIa(supabase),
   ]);
 
   return (
@@ -90,13 +87,36 @@ export default async function InteligenciaArtificialPage() {
         }}
       />
 
+      <ClaudeProjetoFvCard
+        modeloInicial={configClaude.modelo}
+        ativa={configClaude.ativa}
+        chaveConfigurada={configClaude.chaveConfigurada}
+        migrationAplicada={configClaude.migrationAplicada}
+      />
+
       <Card>
         <CardHeader
           title="Eventos recentes"
-          description="Últimas execuções (análises e testes de conexão) — sem dados sensíveis."
+          description="Últimas execuções (análises, importações de PDF e testes de conexão) — sem dados sensíveis. Nas importações do Projeto FV aparecem os tokens, o custo e os campos lidos."
         />
-        <EventosRecentes eventos={eventos ?? []} />
+        <EventosRecentes eventos={eventos} />
       </Card>
     </div>
   );
+}
+
+// ai_events tem duas FKs para ai_provider_configs (provider_config_id e
+// fallback_de_config_id) — precisa desambiguar qual delas embutir.
+const COLUNAS_EVENTO = "id, provider, modelo, operacao, resultado, categoria_erro, mensagem, created_at, ai_provider_configs!provider_config_id(nome)";
+
+/** Com as colunas de uso (migration 0012); sem elas, cai na consulta antiga. */
+async function carregarEventos(supabase: Awaited<ReturnType<typeof createClient>>): Promise<EventoIA[]> {
+  const comUso = await supabase
+    .from("ai_events")
+    .select(`${COLUNAS_EVENTO}, tokens_entrada, tokens_saida, custo_usd, campos_extraidos`)
+    .order("created_at", { ascending: false })
+    .limit(30);
+  if (!comUso.error) return (comUso.data ?? []) as unknown as EventoIA[];
+  const { data } = await supabase.from("ai_events").select(COLUNAS_EVENTO).order("created_at", { ascending: false }).limit(20);
+  return (data ?? []) as unknown as EventoIA[];
 }

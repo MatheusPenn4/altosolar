@@ -1,13 +1,15 @@
 import { Card, CardHeader } from "@/app/painel/_components/ui/Card";
 import { SubNavConfiguracoes } from "@/app/painel/configuracoes/_components/SubNavConfiguracoes";
 import { carregarKitProtecoes, usuarioAtual } from "@/lib/projetoFv/servidor";
+import { lerConfigImportacaoIa } from "@/lib/projetoFv/ia/servidor";
+import { ImportacaoIaForm } from "./_components/ImportacaoIaForm";
 import { KitProtecoesForm } from "./_components/KitProtecoesForm";
 
 export const metadata = { title: "Configurações · Projeto FV" };
 
 export default async function ConfiguracoesProjetoFvPage() {
   const { supabase, admin } = await usuarioAtual();
-  const kit = await carregarKitProtecoes(supabase);
+  const [kit, ia] = await Promise.all([carregarKitProtecoes(supabase), lerConfigImportacaoIa(supabase)]);
 
   return (
     <div className="flex flex-col gap-6">
@@ -29,6 +31,19 @@ export default async function ConfiguracoesProjetoFvPage() {
         ) : (
           <p className="text-sm text-amber-800">
             O kit ainda não está disponível: aplique a migration <code>0010_projeto_fv_kit_protecoes.sql</code> no Supabase.
+          </p>
+        )}
+      </Card>
+      <Card>
+        <CardHeader
+          title="Importar de PDF com IA (Claude)"
+          description="Mostra o botão “Importar de PDF” no projeto (formulários da Energisa ou prancha antiga) e no cadastro de equipamentos (datasheet ou foto da plaqueta). A IA só lê o documento e sugere os campos; o usuário revisa e confirma cada um. Cálculo e desenho continuam em código. Começa desligado."
+        />
+        {ia.migrationAplicada ? (
+          <ImportacaoIaForm ativaInicial={ia.ativa} modelo={ia.modelo} chaveConfigurada={ia.chaveConfigurada} podeEditar={admin} />
+        ) : (
+          <p className="text-sm text-amber-800">
+            Ainda não disponível: aplique a migration <code>0012_projeto_fv_ia.sql</code> no Supabase.
           </p>
         )}
       </Card>

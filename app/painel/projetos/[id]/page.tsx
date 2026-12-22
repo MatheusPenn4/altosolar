@@ -5,6 +5,7 @@ import { lerUltimaVerificacao } from "@/lib/projetoFv/calculo";
 import { hashEntrada, montarEntradaCalculo } from "@/lib/projetoFv/chamarMotor";
 import { lerDadosProjeto } from "@/lib/projetoFv/schema";
 import { sateliteDisponivel } from "@/lib/projetoFv/croquiServidor";
+import { lerConfigImportacaoIa } from "@/lib/projetoFv/ia/servidor";
 import { carregarCatalogo, carregarKitProtecoes, usuarioAtual } from "@/lib/projetoFv/servidor";
 import { EditorProjeto } from "../_components/EditorProjeto";
 
@@ -15,7 +16,7 @@ export default async function ProjetoPage({ params }: { params: Promise<{ id: st
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const { supabase } = await usuarioAtual();
 
-  const [{ data: projeto }, catalogo, { data: revisoes }, kitProtecoes] = await Promise.all([
+  const [{ data: projeto }, catalogo, { data: revisoes }, kitProtecoes, configIa] = await Promise.all([
     supabase
       .from("pv_projetos")
       .select("id, codigo, client_id, proposal_id, status, dados, ultima_verificacao, updated_at, clients(nome_razao_social)")
@@ -28,6 +29,7 @@ export default async function ProjetoPage({ params }: { params: Promise<{ id: st
       .eq("projeto_id", id)
       .order("revisao", { ascending: false }),
     carregarKitProtecoes(supabase),
+    lerConfigImportacaoIa(supabase),
   ]);
   if (!projeto) notFound();
 
@@ -60,6 +62,7 @@ export default async function ProjetoPage({ params }: { params: Promise<{ id: st
         verificacaoEmDia={verificacaoEmDia}
         kitProtecoes={kitProtecoes}
         sateliteDisponivel={sateliteDisponivel()}
+        importacaoIaDisponivel={configIa.disponivel}
         revisoes={(revisoes ?? []).map((r) => {
           const perfil = (Array.isArray(r.profiles) ? r.profiles[0] : r.profiles) as { nome: string } | null;
           return {

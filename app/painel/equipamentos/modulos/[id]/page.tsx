@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { moduloDaLinha } from "@/lib/projetoFv/equipamentos";
+import { lerConfigImportacaoIa } from "@/lib/projetoFv/ia/servidor";
 import { usuarioAtual } from "@/lib/projetoFv/servidor";
 import { ModuloForm } from "../../_components/ModuloForm";
 import { BotaoAtivo } from "../../_components/BotaoAtivo";
@@ -12,6 +13,7 @@ export default async function ModuloPage({ params }: { params: Promise<{ id: str
   const { supabase, admin } = await usuarioAtual();
   const { data } = await supabase.from("pv_modulos").select("*").eq("id", id).maybeSingle();
   if (!data) notFound();
+  const { disponivel: importacaoIa } = await lerConfigImportacaoIa(supabase);
   const modulo = moduloDaLinha(data);
 
   return (
@@ -25,7 +27,7 @@ export default async function ModuloPage({ params }: { params: Promise<{ id: str
         </div>
         {admin && <BotaoAtivo tipo="modulo" id={id} ativo={modulo.ativo} />}
       </div>
-      <ModuloForm inicial={modulo} podeEditar={admin} />
+      <ModuloForm inicial={modulo} podeEditar={admin} importacaoIa={importacaoIa} />
       <Historico tabela="pv_modulos" id={id} />
     </div>
   );
