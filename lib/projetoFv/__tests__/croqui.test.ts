@@ -42,8 +42,10 @@ describe("croqui: geometria", () => {
     expect(mPorMm(15)).toBeCloseTo(2 * mPorMm(16), 9);
   });
 
-  it("raio da consulta: 1,5 km no padrão, maior quando o zoom pede", () => {
-    expect(raioConsultaM(16, LAT)).toBe(1500);
+  it("raio da consulta: igual nos zooms 16 a 18 (uma busca serve aos três), maior quando o zoom pede", () => {
+    expect(raioConsultaM(16, LAT)).toBe(900);
+    // de norte a sul de MT
+    for (const lat of [-7.5, LAT, -15.55, -18]) for (const z of [17, 18]) expect(raioConsultaM(z, lat)).toBe(raioConsultaM(16, lat));
     expect(raioNecessarioM(15, LAT)).toBe(1800);
     expect(raioConsultaM(14, LAT)).toBe(3600);
   });
@@ -58,7 +60,7 @@ describe("croqui: geometria", () => {
 describe("croqui: Overpass", () => {
   it("consulta com raio, ponto, vias e cursos d'água", () => {
     const q = consultaOverpass(LAT, LON, 1500);
-    expect(q).toContain("way(around:1500,-14.893680,-57.671170)");
+    expect(q).toContain("[bbox:-14.907246,-57.685113,-14.880114,-57.657227]");
     expect(q).toContain('["waterway"~"^(river|stream|canal)$"]');
     expect(q).toContain("out tags geom;");
   });

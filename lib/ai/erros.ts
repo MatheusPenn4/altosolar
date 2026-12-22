@@ -10,6 +10,8 @@ import type { CategoriaErroIA, ErroClassificado } from "./tipos";
  */
 
 const REGEX_CREDENCIAL = /401|403|API key not valid|PERMISSION_DENIED|UNAUTHENTICATED/i;
+/** O Google responde chave inválida ou vencida com HTTP 400, não 401. */
+const REGEX_CHAVE_RECUSADA = /API_KEY_INVALID|API key (not valid|expired)/i;
 const REGEX_QUOTA = /429|RESOURCE_EXHAUSTED|quota\s*exceeded/i;
 const REGEX_ENTRADA_INVALIDA = /400|INVALID_ARGUMENT/i;
 const REGEX_TRANSITORIO =
@@ -17,6 +19,7 @@ const REGEX_TRANSITORIO =
 
 function categoriaPorStatusHttp(status: number): CategoriaErroIA | null {
   if (status === 401 || status === 403) return "credencial";
+  if (status === 404) return "modelo_indisponivel";
   if (status === 429) return "quota";
   if (status === 400) return "entrada_invalida";
   if (status >= 500) return "transitorio";
@@ -41,7 +44,9 @@ function sanitizarMensagem(mensagem: string): string {
 
 export function classificarErro(erro: unknown): ErroClassificado {
   if (erro instanceof ApiError) {
-    const categoria = categoriaPorStatusHttp(erro.status) ?? categoriaPorMensagem(erro.message);
+    const categoria = REGEX_CHAVE_RECUSADA.test(erro.message)
+      ? "credencial"
+      : (categoriaPorStatusHttp(erro.status) ?? categoriaPorMensagem(erro.message));
     return { categoria, codigoHttp: erro.status, mensagem: sanitizarMensagem(erro.message) };
   }
 
@@ -54,13 +59,16 @@ export function erroDeParsing(mensagem: string): ErroClassificado {
   return { categoria: "parsing", codigoHttp: null, mensagem: sanitizarMensagem(mensagem) };
 }
 
+/** Motivo final da falha (todas as tentativas já acabaram), mostrado na tela. */
 export const MENSAGENS_USUARIO: Record<CategoriaErroIA, string> = {
-  credencial: "Não foi possível analisar o documento no momento. Outra integração será tentada automaticamente.",
-  quota: "Não foi possível analisar o documento no momento. Outra integração será tentada automaticamente.",
-  transitorio: "Não foi possível analisar o documento no momento. Outra integração será tentada automaticamente.",
-  entrada_invalida:
-    "Não foi possível identificar os dados deste documento. Verifique se o PDF está legível e tente novamente.",
-  parsing: "Não foi possível identificar os dados deste documento. Verifique se o PDF está legível e tente novamente.",
+  credencial:
+    "A chave da IA foi recusada pelo Google. Peça a um administrador para conferir em Configurações → Inteligência Artificial.",
+  quota: "O limite de uso da IA foi atingido. Tente novamente mais tarde.",
+  transitorio: "A IA do Google está sobrecarregada ou demorou demais para responder. Não é um problema do seu PDF. Tente novamente mais tarde.",
+  modelo_indisponivel:
+    "O modelo de IA configurado não está mais disponível no Google. Peça a um administrador para trocá-lo em Configurações → Inteligência Artificial.",
+  entrada_invalida: "A IA recusou este arquivo. Verifique se o PDF abre normalmente, está legível e não tem senha.",
+  parsing: "A IA leu o arquivo, mas a resposta veio incompleta ou fora do formato esperado. Tente novamente.",
   desconhecido: "Não foi possível analisar o documento no momento. Tente novamente em alguns minutos.",
 };
 
@@ -68,6 +76,7 @@ export const MENSAGENS_TESTE_CONEXAO: Record<CategoriaErroIA, string> = {
   credencial: "API Key inválida.",
   quota: "Limite temporariamente atingido.",
   transitorio: "Provider indisponível no momento.",
+  modelo_indisponivel: "Modelo não encontrado no Google. Confira o nome exato.",
   entrada_invalida: "Modelo indisponível ou requisição rejeitada pelo provider.",
   parsing: "Resposta inesperada do provider.",
   desconhecido: "Provider indisponível.",

@@ -7,6 +7,7 @@ export type CategoriaErroIA =
   | "credencial"
   | "quota"
   | "transitorio"
+  | "modelo_indisponivel"
   | "entrada_invalida"
   | "parsing"
   | "desconhecido";

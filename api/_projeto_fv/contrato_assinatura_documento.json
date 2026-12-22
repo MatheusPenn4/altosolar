@@ -5,7 +5,7 @@
  "croqui.imagemBase64: string|null",
  "croqui.imagemRotacao: enum(0|180|270|90)|null",
  "croqui.imagemTipo: enum(image/jpeg|image/png)|null",
- "croqui.modo: enum(desenho|imagem|satelite)",
+ "croqui.modo: enum(desenho|imagem|mapa|satelite)",
  "croqui.vias: array|null",
  "croqui.vias[].classe: string",
  "croqui.vias[].nome: string|null",

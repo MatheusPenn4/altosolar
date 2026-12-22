@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Map as MapaLeaflet, Marker, LayerGroup, TileLayer } from "leaflet";
 import "leaflet/dist/leaflet.css";
-import { ImageUp, Loader2, Minus, Plus, RefreshCw, Search } from "lucide-react";
+import { ImageUp, Loader2, Map as MapIcon, Minus, Plus, RefreshCw, Search } from "lucide-react";
 import { Button } from "@/app/painel/_components/ui/Button";
 import { cn } from "@/lib/utils";
 import {
@@ -14,8 +14,10 @@ import {
   MAPA_LARGURA_PX,
   PX_POR_MM,
   larguraViaMm,
+  raioConsultaM,
 } from "@/lib/projetoFv/croqui";
 import { latLonParaUtm, utmParaLatLon, type FusoUtm } from "@/lib/projetoFv/geo";
+import { ErroOverpass, consultarOverpass, type TentativaOverpass } from "@/lib/projetoFv/overpass";
 import { formatarNumeroBR } from "@/lib/projetoFv/numero";
 import type { ViaCroqui } from "@/lib/projetoFv/prancha";
 import { ZOOM_MAX, ZOOM_MIN, type DadosProjeto, type ModoCroqui, type RotacaoImagem } from "@/lib/projetoFv/schema";
@@ -54,10 +56,25 @@ const PINO =
   '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="28" viewBox="0 0 20 28"><path d="M10 27 L1.6 13.5 A9.6 9.6 0 1 1 18.4 13.5 Z" fill="#C0392B"/><circle cx="10" cy="9.6" r="3.6" fill="#fff"/></svg>';
 
 interface EstadoVias {
-  carregando: boolean;
+  /** null = parado; senão, o que está acontecendo. */
+  carregando: string | null;
   vias: ViaCroqui[] | null;
   consultadoEm: string | null;
   erro: string | null;
+  /** O que cada servidor respondeu, quando a busca falha. */
+  detalhes: string[];
+  guardado: boolean;
+}
+
+function descreverTentativa(origem: string, t: TentativaOverpass): string {
+  return `${origem} · ${t.servidor} · ${t.status ?? "sem resposta"} · ${formatarNumeroBR(t.tempoMs / 1000, 1)} s · ${(t.erro ?? "ok").slice(0, 90)}`;
+}
+
+/** Avisa quem chamou que a falha é do mapa (vale tentar pelo navegador), não do pedido. */
+class FalhaServidor extends Error {
+  constructor(readonly tentativas: TentativaOverpass[]) {
+    super("O servidor não conseguiu buscar as vias.");
+  }
 }
 
 function ordemClasse(classe: string): number {
@@ -97,12 +114,14 @@ export function CroquiMapa({
   dados,
   alterar,
   sateliteDisponivel,
+  mapaEstaticoDisponivel,
   somenteLeitura,
 }: {
   projetoId: string;
   dados: DadosProjeto;
   alterar: Alterar;
   sateliteDisponivel: boolean;
+  mapaEstaticoDisponivel: boolean;
   somenteLeitura: boolean;
 }) {
   const { fuso, este, norte } = dados.localizacao;
@@ -113,16 +132,21 @@ export function CroquiMapa({
   const lon = pontoValido ? ponto.lon : null;
 
   const [vias, setVias] = useState<EstadoVias>({
-    carregando: false,
+    carregando: null,
     vias: null,
     consultadoEm: null,
     erro: null,
+    detalhes: [],
+    guardado: true,
   });
+  /** Só o último pedido atualiza a tela (o ponto ou o zoom podem mudar durante uma busca). */
+  const pedido = useRef(0);
+  const recarregar = useRef<() => void>(() => {});
   const [fundoOsm, setFundoOsm] = useState(false);
   const [pendente, setPendente] = useState<{ lat: number; lon: number } | null>(null);
   const [enviando, setEnviando] = useState(false);
   const [erroImagem, setErroImagem] = useState<string | null>(null);
-  const [erroSatelite, setErroSatelite] = useState(false);
+  const [erroImagemMapa, setErroImagemMapa] = useState(false);
   const [mapaPronto, setMapaPronto] = useState(0);
 
   const divMapa = useRef<HTMLDivElement>(null);
@@ -144,28 +168,81 @@ export function CroquiMapa({
   const carregarVias = useCallback(
     async (acao: "cache" | "buscar" | "forcar") => {
       if (lat == null || lon == null) return;
-      setVias((v) => ({ ...v, carregando: true, erro: null }));
-      const q = new URLSearchParams({
-        lat: String(lat),
-        lon: String(lon),
-        zoom: String(zoom),
-      });
-      if (acao !== "cache") q.set(acao, "1");
-      try {
-        const resp = await fetch(`/api/projetos-fv/${projetoId}/croqui/vias?${q}`, { cache: "no-store" });
+      const n = ++pedido.current;
+      const atual = () => n === pedido.current;
+      setVias((v) => ({
+        ...v,
+        carregando: acao === "cache" ? "Carregando vias…" : "Buscando vias no OpenStreetMap… pode levar até 3 minutos se os servidores estiverem cheios.",
+        erro: null,
+        detalhes: [],
+      }));
+      const url = `/api/projetos-fv/${projetoId}/croqui/vias`;
+      const ponto = { lat: String(lat), lon: String(lon), zoom: String(zoom) };
+      const detalhes: string[] = [];
+
+      async function peloServidor() {
+        const q = new URLSearchParams({ ...ponto, ...(acao !== "cache" ? { [acao]: "1" } : {}) });
+        let resp: Response;
+        try {
+          resp = await fetch(`${url}?${q}`, { cache: "no-store" });
+        } catch {
+          throw new FalhaServidor([]);
+        }
         const json = await resp.json().catch(() => ({}));
+        if (resp.status >= 500) throw new FalhaServidor(json.tentativas ?? []);
         if (!resp.ok) throw new Error(json.erro ?? "Não foi possível carregar as vias.");
+        return json;
+      }
+
+      /** Reserva: a mesma consulta, saindo da internet do usuário; o servidor valida e guarda para todos. */
+      async function peloNavegador() {
+        const { vias: lidas, servidor } = await consultarOverpass(lat!, lon!, raioConsultaM(zoom, lat!), {
+          tentativasPorServidor: 1,
+          orcamentoMs: 75_000,
+          registrar: (t) => t.erro != null && detalhes.push(descreverTentativa("este computador", t)),
+        });
+        const resp = await fetch(`${url}?${new URLSearchParams(ponto)}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ servidor, vias: lidas }),
+        });
+        const json = await resp.json().catch(() => ({}));
+        if (!resp.ok) throw new Error(json.erro ?? "As vias foram buscadas, mas não foi possível guardá-las.");
+        return json;
+      }
+
+      try {
+        let json;
+        try {
+          json = await peloServidor();
+        } catch (e) {
+          if (!(e instanceof FalhaServidor) || acao === "cache") throw e;
+          detalhes.push(...e.tentativas.map((t) => descreverTentativa("servidor", t)));
+          if (atual()) setVias((v) => ({ ...v, carregando: "O servidor não conseguiu. Tentando por este computador…" }));
+          json = await peloNavegador();
+        }
+        // o ponto ou o zoom mudou no meio: as vias já estão no cache, basta reler
+        if (!atual()) return recarregar.current();
         setVias({
-          carregando: false,
+          carregando: null,
           vias: json.vias ?? null,
           consultadoEm: json.consultadoEm ?? null,
           erro: null,
+          detalhes: [],
+          guardado: json.guardado !== false,
         });
       } catch (e) {
+        if (!atual()) return;
+        const semOverpass = e instanceof ErroOverpass;
         setVias((v) => ({
           ...v,
-          carregando: false,
-          erro: e instanceof Error ? e.message : "Falha ao carregar as vias.",
+          carregando: null,
+          erro: semOverpass
+            ? "Os servidores do OpenStreetMap (Overpass) não responderam, nem pelo servidor nem por este computador. Tente de novo em alguns minutos ou use outra opção de croqui."
+            : e instanceof Error
+              ? e.message
+              : "Falha ao carregar as vias.",
+          detalhes,
         }));
       }
     },
@@ -173,7 +250,9 @@ export function CroquiMapa({
   );
 
   useEffect(() => {
-    if (modo === "desenho") void carregarVias("cache");
+    recarregar.current = () => void carregarVias("cache");
+    if (modo !== "desenho") return;
+    void carregarVias("cache");
   }, [modo, carregarVias]);
 
   // ---------- mapa Leaflet (modo desenho) ----------
@@ -243,7 +322,7 @@ export function CroquiMapa({
     camadaFundo.current = null;
   }, [modo, lat]);
   // troca de satélite → desenho: nova tentativa da imagem quando voltar
-  useEffect(() => setErroSatelite(false), [modo, lat, lon, zoom]);
+  useEffect(() => setErroImagemMapa(false), [modo, lat, lon, zoom]);
   useEffect(
     () => () => {
       mapa.current?.remove();
@@ -358,6 +437,7 @@ export function CroquiMapa({
     desabilitado?: boolean;
   }[] = [
     { valor: "desenho", label: "Desenho (OpenStreetMap)" },
+    ...(mapaEstaticoDisponivel || modo === "mapa" ? [{ valor: "mapa" as const, label: "Mapa estático" }] : []),
     ...(sateliteDisponivel ? [{ valor: "satelite" as const, label: "Imagem de satélite" }] : []),
     { valor: "imagem", label: "Imagem própria" },
   ];
@@ -409,20 +489,20 @@ export function CroquiMapa({
               {modo === "desenho" && (
                 <div ref={divMapa} data-testid="croqui-mapa" className="absolute inset-0" style={{ background: FUNDO }} />
               )}
-              {modo === "satelite" && qs && (
+              {(modo === "satelite" || modo === "mapa") && qs && (
                 <>
-                  {!erroSatelite ? (
+                  {!erroImagemMapa ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
-                      key={qs.toString()}
-                      src={`/api/projetos-fv/${projetoId}/croqui/satelite?${qs}`}
-                      alt="Imagem de satélite da área do croqui"
+                      key={`${modo}?${qs}`}
+                      src={`/api/projetos-fv/${projetoId}/croqui/${modo}?${qs}`}
+                      alt={modo === "mapa" ? "Mapa de ruas da área do croqui" : "Imagem de satélite da área do croqui"}
                       className="absolute inset-0 h-full w-full object-cover"
-                      onError={() => setErroSatelite(true)}
+                      onError={() => setErroImagemMapa(true)}
                     />
                   ) : (
                     <p className="absolute inset-x-6 top-1/3 text-center text-sm text-slate-600">
-                      Não foi possível carregar a imagem de satélite.
+                      Não foi possível carregar {modo === "mapa" ? "o mapa estático" : "a imagem de satélite"}. Tente de novo ou use outra opção.
                     </p>
                   )}
                   <span
@@ -465,7 +545,7 @@ export function CroquiMapa({
               >
                 quadro com titular, endereço e coordenadas
               </div>
-              {(modo === "desenho" || modo === "satelite") && (
+              {modo !== "imagem" && (
                 <div className="absolute right-2 top-2 z-[600] flex flex-col overflow-hidden rounded border border-slate-300 bg-white text-slate-700 shadow-sm">
                   <button
                     type="button"
@@ -490,7 +570,7 @@ export function CroquiMapa({
             </div>
 
             <div className="flex min-w-[16rem] flex-1 flex-col gap-3 text-sm text-slate-700">
-              {(modo === "desenho" || modo === "satelite") && (
+              {modo !== "imagem" && (
                 <p>
                   Zoom <strong data-testid="croqui-zoom">{zoom}</strong> · a área tem cerca de{" "}
                   {formatarNumeroBR((CROQUI_LARGURA_MM * 156543.034 * Math.cos((lat * Math.PI) / 180) * PX_POR_MM) / 2 ** zoom / 1000, 1)}{" "}
@@ -520,7 +600,7 @@ export function CroquiMapa({
 
                   {vias.carregando ? (
                     <p className="flex items-center gap-2 text-slate-500">
-                      <Loader2 className="h-4 w-4 animate-spin" /> Carregando vias…
+                      <Loader2 className="h-4 w-4 shrink-0 animate-spin" /> {vias.carregando}
                     </p>
                   ) : vias.vias == null ? (
                     <div className="rounded-lg bg-slate-50 px-3 py-2">
@@ -533,14 +613,19 @@ export function CroquiMapa({
                     <div className="flex flex-col gap-1">
                       {vias.vias.length === 0 && (
                         <p className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2">
-                          O OpenStreetMap não tem vias mapeadas nesta área. Em zona rural, use a imagem de satélite ou envie uma imagem
-                          própria.
+                          O OpenStreetMap não tem vias mapeadas nesta área. A emissão fica travada: afaste o zoom,{" "}
+                          {mapaEstaticoDisponivel ? "use o mapa estático" : "busque de novo"} ou envie uma imagem própria.
                         </p>
                       )}
                       <p className="text-xs text-slate-500">
                         Vias do OpenStreetMap
                         {dataConsulta ? ` consultadas em ${dataConsulta}` : ""}. Os nomes são posicionados na prancha.
                       </p>
+                      {!vias.guardado && (
+                        <p className="text-xs text-amber-700">
+                          Atenção: não foi possível guardar estas vias. A prancha vai precisar buscá-las de novo.
+                        </p>
+                      )}
                       <button
                         type="button"
                         className="inline-flex w-fit items-center gap-1 text-xs text-brand-blue hover:underline disabled:opacity-50"
@@ -551,13 +636,39 @@ export function CroquiMapa({
                       </button>
                     </div>
                   )}
-                  {vias.erro && <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-red-800">{vias.erro}</p>}
+                  {vias.erro && (
+                    <div data-testid="croqui-erro" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-red-800">
+                      <p>{vias.erro}</p>
+                      {mapaEstaticoDisponivel && !somenteLeitura && (
+                        <Button className="mt-2" variant="secondary" onClick={() => alterar((d) => void (d.croqui.modo = "mapa"))}>
+                          <MapIcon className="h-4 w-4" /> Usar mapa estático
+                        </Button>
+                      )}
+                      {vias.detalhes.length > 0 && (
+                        <details className="mt-2 text-xs">
+                          <summary className="cursor-pointer">Detalhes para o suporte</summary>
+                          <ul className="mt-1 flex flex-col gap-0.5 break-words">
+                            {vias.detalhes.map((d, i) => (
+                              <li key={i}>{d}</li>
+                            ))}
+                          </ul>
+                        </details>
+                      )}
+                    </div>
+                  )}
 
                   <label className="flex items-center gap-2 text-slate-600">
                     <input type="checkbox" checked={fundoOsm} onChange={(e) => setFundoOsm(e.target.checked)} />
                     Mostrar o mapa do OpenStreetMap ao fundo (só na tela, para se localizar)
                   </label>
                 </>
+              )}
+
+              {modo === "mapa" && (
+                <p className="text-slate-500">
+                  Mapa de ruas pronto (Geoapify, com dados do OpenStreetMap) da mesma área. Sai como “sem escala” e com o crédito do provedor
+                  na prancha. Para ajustar o ponto, use o modo Desenho.
+                </p>
               )}
 
               {modo === "satelite" && (

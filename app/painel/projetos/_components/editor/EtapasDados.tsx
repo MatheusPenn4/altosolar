@@ -101,9 +101,10 @@ export function EtapaLocalizacao({
   alterar,
   projetoId,
   sateliteDisponivel,
+  mapaEstaticoDisponivel,
   somenteLeitura,
   contornos,
-}: Props & { projetoId: string; sateliteDisponivel: boolean; somenteLeitura: boolean; contornos: ContornosMunicipios | null }) {
+}: Props & { projetoId: string; sateliteDisponivel: boolean; mapaEstaticoDisponivel: boolean; somenteLeitura: boolean; contornos: ContornosMunicipios | null }) {
   const loc = dados.localizacao;
   const avaliacao = avaliarLocalizacao(loc.fuso, loc.este, loc.norte, dados.uc.municipio, contornos);
   const ll = avaliacao.latLon;
@@ -178,6 +179,7 @@ export function EtapaLocalizacao({
         dados={dados}
         alterar={alterar}
         sateliteDisponivel={sateliteDisponivel}
+        mapaEstaticoDisponivel={mapaEstaticoDisponivel}
         somenteLeitura={somenteLeitura}
       />
     </div>

@@ -124,7 +124,7 @@ export const inversorProjetoSchema = z.object({
 export type InversorProjeto = z.infer<typeof inversorProjetoSchema>;
 
 /** Croqui de localização: como sai na prancha (aba Croqui). */
-export const MODOS_CROQUI = ["desenho", "satelite", "imagem"] as const;
+export const MODOS_CROQUI = ["desenho", "mapa", "satelite", "imagem"] as const;
 export type ModoCroqui = (typeof MODOS_CROQUI)[number];
 export const ZOOM_MIN = 14;
 export const ZOOM_MAX = 18;

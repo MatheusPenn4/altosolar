@@ -7,10 +7,11 @@ import { VERSAO_PROMPT_EXTRACAO } from "@/lib/gemini/prompt";
 import { validarOrcamento } from "@/lib/domain/validacaoOrcamento";
 
 export const runtime = "nodejs";
-export const maxDuration = 60;
+export const maxDuration = 120;
 
 const TAMANHO_MAXIMO_BYTES = 15 * 1024 * 1024; // 15 MB — mesmo limite do bucket de Storage
 const ASSINATURA_PDF = Buffer.from("%PDF-");
+const ERRO_GRAVACAO = "A IA leu o orçamento, mas não foi possível gravar os dados. Tente novamente.";
 
 export async function POST(request: NextRequest) {
   const supabase = await createClient();
@@ -22,9 +23,19 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ erro: "Não autenticado." }, { status: 401 });
   }
 
-  const formData = await request.formData();
+  let formData: FormData;
+  try {
+    formData = await request.formData();
+  } catch {
+    return NextResponse.json({ erro: "O envio do arquivo não foi concluído. Tente novamente." }, { status: 400 });
+  }
   const arquivo = formData.get("arquivo");
   const preencherManualmente = formData.get("manual") === "true";
+
+  // Preenchimento manual não depende do PDF (ele pode ser grande demais para enviar).
+  if (preencherManualmente && !(arquivo instanceof File)) {
+    return criarOrcamentoManual(supabase, user.id, null);
+  }
 
   if (!(arquivo instanceof File)) {
     return NextResponse.json({ erro: "Nenhum arquivo enviado." }, { status: 400 });
@@ -60,20 +71,7 @@ export async function POST(request: NextRequest) {
   }
 
   if (preencherManualmente) {
-    const { data: quote, error } = await supabase
-      .from("factory_quotes")
-      .insert({
-        source_file_path: caminhoStorage,
-        source_hash: hash,
-        extraction_status: "manual",
-        created_by: user.id,
-      })
-      .select("id")
-      .single();
-
-    if (error) return NextResponse.json({ erro: error.message }, { status: 500 });
-
-    return NextResponse.json({ sucesso: true, modo: "manual", factoryQuoteId: quote.id });
+    return criarOrcamentoManual(supabase, user.id, { caminho: caminhoStorage, hash });
   }
 
   const { data: settings } = await supabase.from("app_settings").select("ai_analysis_enabled").eq("id", true).maybeSingle();
@@ -114,10 +112,12 @@ export async function POST(request: NextRequest) {
     let resultado;
     try {
       resultado = await analisarOrcamentoPdf(supabase, bytes, user.id);
-    } catch {
+    } catch (erro) {
+      // Ex.: AI_CREDENTIALS_ENCRYPTION_KEY ausente ou trocada. Só o motivo: nunca a credencial nem o documento.
+      console.error("[orcamento] falha inesperada na análise:", erro instanceof Error ? erro.message : "erro desconhecido");
       return NextResponse.json(
         {
-          erro: "Não foi possível analisar o documento no momento. Tente novamente em alguns minutos.",
+          erro: "Erro interno ao chamar a IA. Avise um administrador: o motivo está no log do servidor.",
           modo: "falha_ia",
         },
         { status: 502 }
@@ -183,7 +183,8 @@ export async function POST(request: NextRequest) {
     .single();
 
   if (erroQuote) {
-    return NextResponse.json({ erro: erroQuote.message }, { status: 500 });
+    console.error("[orcamento] leitura não gravada:", erroQuote.message);
+    return NextResponse.json({ erro: ERRO_GRAVACAO }, { status: 500 });
   }
 
   if (orcamento.itens.length > 0) {
@@ -202,7 +203,8 @@ export async function POST(request: NextRequest) {
     );
 
     if (erroItens) {
-      return NextResponse.json({ erro: erroItens.message }, { status: 500 });
+      console.error("[orcamento] itens não gravados:", erroItens.message);
+      return NextResponse.json({ erro: ERRO_GRAVACAO }, { status: 500 });
     }
   }
 
@@ -214,4 +216,28 @@ export async function POST(request: NextRequest) {
     orcamento,
     alertas: alertasValidacao,
   });
+}
+
+async function criarOrcamentoManual(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  userId: string,
+  arquivo: { caminho: string; hash: string } | null
+) {
+  const { data: quote, error } = await supabase
+    .from("factory_quotes")
+    .insert({
+      source_file_path: arquivo?.caminho ?? null,
+      source_hash: arquivo?.hash ?? null,
+      extraction_status: "manual",
+      created_by: userId,
+    })
+    .select("id")
+    .single();
+
+  if (error) {
+    console.error("[orcamento] preenchimento manual não iniciado:", error.message);
+    return NextResponse.json({ erro: "Não foi possível iniciar o preenchimento manual. Tente novamente." }, { status: 500 });
+  }
+
+  return NextResponse.json({ sucesso: true, modo: "manual", factoryQuoteId: quote.id });
 }

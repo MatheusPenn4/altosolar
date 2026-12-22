@@ -14,12 +14,13 @@ const ADAPTADORES: Record<ProviderIA, AdaptadorProvedor> = {
   google_gemini: adaptadorGemini,
 };
 
-// Margem de segurança sob o `maxDuration = 60` declarado em
+// Margem de segurança sob o `maxDuration = 120` declarado em
 // app/api/orcamentos/analisar/route.ts — sem isso, a soma de tentativas e
 // fallbacks podia estourar o teto da função Vercel antes do código ter
 // chance de devolver a mensagem amigável (era um dos problemas identificados
-// na auditoria: timeout duro em vez de erro tratado).
-const MARGEM_SEGURANCA_ROTA_MS = 50_000;
+// na auditoria: timeout duro em vez de erro tratado). Leituras boas levam de
+// 15 a 40 s: 105 s dão tempo de uma tentativa travar (45 s) e outra responder.
+const MARGEM_SEGURANCA_ROTA_MS = 105_000;
 
 export interface ResultadoExtracao {
   sucesso: boolean;

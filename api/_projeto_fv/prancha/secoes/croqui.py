@@ -362,7 +362,11 @@ def falta_croqui(m: Modelo) -> str | None:
     if cq is None:
         return "mapa não carregado"
     if cq.modo == "desenho" and cq.vias is None:
-        return "vias do OpenStreetMap não carregadas (tente de novo ou use satélite/imagem)"
+        return "vias não carregadas – busque de novo, use mapa estático ou envie imagem própria"
+    if cq.modo == "desenho" and not cq.vias:
+        return "nenhuma via mapeada nesta área – afaste o zoom, use mapa estático ou envie imagem própria"
+    if cq.modo == "mapa" and not imagem_valida(cq):
+        return "mapa estático não carregado – tente de novo ou envie imagem própria"
     if cq.modo == "satelite" and not imagem_valida(cq):
         return "imagem de satélite não carregada"
     if cq.modo == "imagem" and not imagem_valida(cq):
@@ -423,7 +427,7 @@ def croqui(d: D, m: Modelo) -> None:
         ocupadas.append(_ret(_credito(d, cq.credito)))
     if proj is not None:
         ocupadas.append(_ret(_barra_escala(d, proj.m_real_por_mm)))
-    # Com a barra (desenho e satélite), a escala é gráfica; imagem própria não tem escala conhecida.
+    # Com a barra (desenho e satélite), a escala é gráfica; mapa estático e imagem própria saem sem escala.
     d.title(553, 384, "CROQUI DE LOCALIZAÇÃO", 3.8, "escala gráfica" if proj is not None else "sem escala")
 
     if aviso:

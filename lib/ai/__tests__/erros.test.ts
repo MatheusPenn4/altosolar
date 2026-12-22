@@ -10,6 +10,17 @@ describe("classificarErro", () => {
     expect(classificarErro(new ApiError({ message: "server error", status: 503 })).categoria).toBe("transitorio");
   });
 
+  it("chave inválida ou vencida do Google (HTTP 400) é credencial, não problema do PDF", () => {
+    // resposta real da API do Google
+    const invalida = '{"error":{"code":400,"message":"API key not valid. Please pass a valid API key.","status":"INVALID_ARGUMENT","details":[{"reason":"API_KEY_INVALID"}]}}';
+    expect(classificarErro(new ApiError({ message: invalida, status: 400 })).categoria).toBe("credencial");
+    expect(classificarErro(new ApiError({ message: "API key expired. Please renew the API key.", status: 400 })).categoria).toBe("credencial");
+  });
+
+  it("modelo desativado (404) tem categoria própria", () => {
+    expect(classificarErro(new ApiError({ message: "no longer available", status: 404 })).categoria).toBe("modelo_indisponivel");
+  });
+
   it("classifica erro de credencial por mensagem quando não é ApiError", () => {
     expect(classificarErro(new Error("401 Unauthorized")).categoria).toBe("credencial");
     expect(classificarErro(new Error("PERMISSION_DENIED: API key not valid")).categoria).toBe("credencial");
@@ -45,11 +56,15 @@ describe("erroDeParsing", () => {
 
 describe("mensagens amigáveis", () => {
   it("cobre todas as categorias possíveis, para usuário final e para teste de conexão", () => {
-    const categorias = ["credencial", "quota", "transitorio", "entrada_invalida", "parsing", "desconhecido"] as const;
+    const categorias = ["credencial", "quota", "transitorio", "modelo_indisponivel", "entrada_invalida", "parsing", "desconhecido"] as const;
     for (const categoria of categorias) {
       expect(MENSAGENS_USUARIO[categoria]).toBeTruthy();
       expect(MENSAGENS_TESTE_CONEXAO[categoria]).toBeTruthy();
     }
+  });
+
+  it("mensagem final não promete outra tentativa: elas já acabaram", () => {
+    for (const mensagem of Object.values(MENSAGENS_USUARIO)) expect(mensagem).not.toMatch(/será tentada/);
   });
 
   it("mensagem ao usuário nunca expõe termos técnicos crus (ex.: RESOURCE_EXHAUSTED, 503)", () => {

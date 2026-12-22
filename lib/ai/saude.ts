@@ -10,6 +10,7 @@ function statusPorCategoria(categoria: ErroClassificado["categoria"]): StatusPro
     case "quota":
       return "limite_atingido";
     case "transitorio":
+    case "modelo_indisponivel":
       return "indisponivel";
     default:
       // entrada_invalida/parsing são problemas do documento/da resposta, não

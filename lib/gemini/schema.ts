@@ -7,14 +7,16 @@ import { z } from "zod";
  */
 export const VERSAO_SCHEMA_EXTRACAO = "1.0.0";
 
+// `.default(null)`: no GEMINI_RESPONSE_SCHEMA estes campos não são obrigatórios, então o
+// modelo pode omiti-los. Omitido vale o mesmo que null; antes, a leitura inteira era recusada.
 const itemOrcamentoSchema = z.object({
   descricao: z.string().min(1),
-  codigo: z.string().nullable(),
-  fabricante: z.string().nullable(),
+  codigo: z.string().nullable().default(null),
+  fabricante: z.string().nullable().default(null),
   quantidade: z.number(),
-  unidade: z.string().nullable(),
-  potenciaUnitariaW: z.number().nullable(),
-  paginaOrigem: z.number().int().nullable(),
+  unidade: z.string().nullable().default(null),
+  potenciaUnitariaW: z.number().nullable().default(null),
+  paginaOrigem: z.number().int().nullable().default(null),
   confianca: z.number().min(0).max(1),
 });
 
@@ -30,13 +32,13 @@ const valoresOrcamentoSchema = z.object({
 });
 
 export const orcamentoExtraidoSchema = z.object({
-  fornecedor: z.string().nullable(),
-  numeroCotacao: z.string().nullable(),
-  integrador: z.string().nullable(),
-  clienteDestino: z.string().nullable(),
-  emissao: z.string().nullable(),
-  validade: z.string().nullable(),
-  condicaoPagamento: z.string().nullable(),
+  fornecedor: z.string().nullable().default(null),
+  numeroCotacao: z.string().nullable().default(null),
+  integrador: z.string().nullable().default(null),
+  clienteDestino: z.string().nullable().default(null),
+  emissao: z.string().nullable().default(null),
+  validade: z.string().nullable().default(null),
+  condicaoPagamento: z.string().nullable().default(null),
   potenciaWp: z.number(),
   itens: z.array(itemOrcamentoSchema),
   valores: valoresOrcamentoSchema,
