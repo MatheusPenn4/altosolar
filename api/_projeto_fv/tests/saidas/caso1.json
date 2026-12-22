@@ -1,0 +1,896 @@
+{
+  "versaoMotor": "1.4.0",
+  "inversores": [
+    {
+      "id": "inv-003",
+      "rotulo": "INV-1",
+      "equipamentoId": "00000000-0000-4000-a000-000000000201",
+      "nome": "Growatt MIN 8000TL-X(E)",
+      "status": "existente",
+      "fases": [
+        "F1",
+        "F2"
+      ],
+      "modulos": 18,
+      "areaM2": 38.844,
+      "potenciaCcW": 8460.0,
+      "potenciaCaW": 8000.0,
+      "relacaoCcCa": 1.058,
+      "mppts": [
+        {
+          "indice": 1,
+          "emUso": true,
+          "strings": [
+            {
+              "id": "str-001",
+              "moduloId": "00000000-0000-4000-a000-000000000101",
+              "modulo": "Jinko JKM470N-60HL4-V",
+              "modulosEmSerie": 9,
+              "potenciaW": 4230.0,
+              "vocStcV": 381.42,
+              "vocFrioV": 405.259,
+              "vmpStcV": 315.45,
+              "vmpQuenteV": 279.962,
+              "vmpFrioV": 335.166,
+              "impA": 13.41,
+              "iscA": 14.15,
+              "tempLimiteC": -204.228,
+              "lmaxCcM": 32.0,
+              "quedaCcPct": null
+            }
+          ],
+          "impTotalA": 13.41,
+          "iscTotalA": 14.15
+        },
+        {
+          "indice": 2,
+          "emUso": true,
+          "strings": [
+            {
+              "id": "str-002",
+              "moduloId": "00000000-0000-4000-a000-000000000101",
+              "modulo": "Jinko JKM470N-60HL4-V",
+              "modulosEmSerie": 9,
+              "potenciaW": 4230.0,
+              "vocStcV": 381.42,
+              "vocFrioV": 405.259,
+              "vmpStcV": 315.45,
+              "vmpQuenteV": 279.962,
+              "vmpFrioV": 335.166,
+              "impA": 13.41,
+              "iscA": 14.15,
+              "tempLimiteC": -204.228,
+              "lmaxCcM": 32.0,
+              "quedaCcPct": null
+            }
+          ],
+          "impTotalA": 13.41,
+          "iscTotalA": 14.15
+        }
+      ],
+      "ca": {
+        "correnteMaxA": 38.3,
+        "tensaoV": 220.0,
+        "trifasico": false,
+        "isolacao": "pvc_70",
+        "lmaxM": 26.0,
+        "quedaPct": null
+      },
+      "protecoes": {
+        "disjuntorCcA": {
+          "sugerido": 20,
+          "informado": 40.0,
+          "adotado": 40.0,
+          "origem": "usuario"
+        },
+        "protecaoStringA": {
+          "sugerido": null,
+          "informado": null,
+          "adotado": null,
+          "origem": "faltando"
+        },
+        "disjuntorCcVcc": {
+          "sugerido": 1000,
+          "informado": 1000.0,
+          "adotado": 1000.0,
+          "origem": "usuario"
+        },
+        "dpsCcUcpvV": {
+          "sugerido": 1000,
+          "informado": 1000.0,
+          "adotado": 1000.0,
+          "origem": "usuario"
+        },
+        "dpsCcInKa": {
+          "sugerido": null,
+          "informado": null,
+          "adotado": null,
+          "origem": "faltando"
+        },
+        "dpsCcImaxKa": {
+          "sugerido": null,
+          "informado": 40.0,
+          "adotado": 40.0,
+          "origem": "usuario"
+        },
+        "disjuntorCaA": {
+          "sugerido": 40,
+          "informado": 50.0,
+          "adotado": 50.0,
+          "origem": "usuario"
+        },
+        "disjuntorCaKa": {
+          "sugerido": null,
+          "informado": null,
+          "adotado": null,
+          "origem": "faltando"
+        },
+        "dpsCaUcV": {
+          "sugerido": 275.0,
+          "informado": 275.0,
+          "adotado": 275.0,
+          "origem": "usuario"
+        },
+        "dpsCaInKa": {
+          "sugerido": null,
+          "informado": 20.0,
+          "adotado": 20.0,
+          "origem": "usuario"
+        },
+        "dpsCaImaxKa": {
+          "sugerido": null,
+          "informado": null,
+          "adotado": null,
+          "origem": "faltando"
+        }
+      },
+      "cabos": {
+        "ccMm2": {
+          "sugerido": 6.0,
+          "informado": 6.0,
+          "adotado": 6.0,
+          "origem": "usuario"
+        },
+        "caInversorQdcaMm2": {
+          "sugerido": 10,
+          "informado": 10.0,
+          "adotado": 10.0,
+          "origem": "usuario"
+        },
+        "caQdcaQdgMm2": {
+          "sugerido": 10.0,
+          "informado": null,
+          "adotado": 10.0,
+          "origem": "sugerido"
+        },
+        "peMm2": {
+          "sugerido": 10.0,
+          "informado": 10.0,
+          "adotado": 10.0,
+          "origem": "usuario"
+        }
+      }
+    },
+    {
+      "id": "inv-006",
+      "rotulo": "INV-2",
+      "equipamentoId": "00000000-0000-4000-a000-000000000202",
+      "nome": "Hypontech HPS-10500T",
+      "status": "novo",
+      "fases": [
+        "F1",
+        "F2"
+      ],
+      "modulos": 22,
+      "areaM2": 59.426,
+      "potenciaCcW": 13420.0,
+      "potenciaCaW": 10500.0,
+      "relacaoCcCa": 1.278,
+      "mppts": [
+        {
+          "indice": 1,
+          "emUso": true,
+          "strings": [
+            {
+              "id": "str-004",
+              "moduloId": "00000000-0000-4000-a000-000000000102",
+              "modulo": "DAH DHN-66Z16/DG-610W",
+              "modulosEmSerie": 11,
+              "potenciaW": 6710.0,
+              "vocStcV": 530.2,
+              "vocFrioV": 563.338,
+              "vmpStcV": 449.9,
+              "vmpQuenteV": 399.286,
+              "vmpFrioV": 478.019,
+              "impA": 14.91,
+              "iscA": 15.88,
+              "tempLimiteC": -27.659,
+              "lmaxCcM": 41.0,
+              "quedaCcPct": null
+            }
+          ],
+          "impTotalA": 14.91,
+          "iscTotalA": 15.88
+        },
+        {
+          "indice": 2,
+          "emUso": true,
+          "strings": [
+            {
+              "id": "str-005",
+              "moduloId": "00000000-0000-4000-a000-000000000102",
+              "modulo": "DAH DHN-66Z16/DG-610W",
+              "modulosEmSerie": 11,
+              "potenciaW": 6710.0,
+              "vocStcV": 530.2,
+              "vocFrioV": 563.338,
+              "vmpStcV": 449.9,
+              "vmpQuenteV": 399.286,
+              "vmpFrioV": 478.019,
+              "impA": 14.91,
+              "iscA": 15.88,
+              "tempLimiteC": -27.659,
+              "lmaxCcM": 41.0,
+              "quedaCcPct": null
+            }
+          ],
+          "impTotalA": 14.91,
+          "iscTotalA": 15.88
+        },
+        {
+          "indice": 3,
+          "emUso": false,
+          "strings": [],
+          "impTotalA": 0,
+          "iscTotalA": 0
+        }
+      ],
+      "ca": {
+        "correnteMaxA": 46.0,
+        "tensaoV": 220.0,
+        "trifasico": false,
+        "isolacao": "pvc_70",
+        "lmaxM": 22.0,
+        "quedaPct": null
+      },
+      "protecoes": {
+        "disjuntorCcA": {
+          "sugerido": 20,
+          "informado": 25.0,
+          "adotado": 25.0,
+          "origem": "usuario"
+        },
+        "protecaoStringA": {
+          "sugerido": null,
+          "informado": null,
+          "adotado": null,
+          "origem": "faltando"
+        },
+        "disjuntorCcVcc": {
+          "sugerido": 1000,
+          "informado": 1000.0,
+          "adotado": 1000.0,
+          "origem": "usuario"
+        },
+        "dpsCcUcpvV": {
+          "sugerido": 1000,
+          "informado": 1000.0,
+          "adotado": 1000.0,
+          "origem": "usuario"
+        },
+        "dpsCcInKa": {
+          "sugerido": null,
+          "informado": 15.0,
+          "adotado": 15.0,
+          "origem": "usuario"
+        },
+        "dpsCcImaxKa": {
+          "sugerido": null,
+          "informado": null,
+          "adotado": null,
+          "origem": "faltando"
+        },
+        "disjuntorCaA": {
+          "sugerido": 50,
+          "informado": 50.0,
+          "adotado": 50.0,
+          "origem": "usuario"
+        },
+        "disjuntorCaKa": {
+          "sugerido": null,
+          "informado": null,
+          "adotado": null,
+          "origem": "faltando"
+        },
+        "dpsCaUcV": {
+          "sugerido": 275.0,
+          "informado": 275.0,
+          "adotado": 275.0,
+          "origem": "usuario"
+        },
+        "dpsCaInKa": {
+          "sugerido": null,
+          "informado": 15.0,
+          "adotado": 15.0,
+          "origem": "usuario"
+        },
+        "dpsCaImaxKa": {
+          "sugerido": null,
+          "informado": null,
+          "adotado": null,
+          "origem": "faltando"
+        }
+      },
+      "cabos": {
+        "ccMm2": {
+          "sugerido": 6.0,
+          "informado": 6.0,
+          "adotado": 6.0,
+          "origem": "usuario"
+        },
+        "caInversorQdcaMm2": {
+          "sugerido": 10,
+          "informado": 10.0,
+          "adotado": 10.0,
+          "origem": "usuario"
+        },
+        "caQdcaQdgMm2": {
+          "sugerido": 10.0,
+          "informado": null,
+          "adotado": 10.0,
+          "origem": "sugerido"
+        },
+        "peMm2": {
+          "sugerido": 10.0,
+          "informado": 10.0,
+          "adotado": 10.0,
+          "origem": "usuario"
+        }
+      }
+    }
+  ],
+  "totais": {
+    "inversores": 2,
+    "modulos": 40,
+    "areaM2": 98.27,
+    "potenciaCcW": 21880.0,
+    "potenciaCaW": 18500.0,
+    "existente": {
+      "potenciaCcW": 8460.0,
+      "potenciaCaW": 8000.0
+    },
+    "novo": {
+      "potenciaCcW": 13420.0,
+      "potenciaCaW": 10500.0
+    },
+    "correntePorFaseA": {
+      "F1": 84.3,
+      "F2": 84.3
+    },
+    "classificacao": "microgeracao"
+  },
+  "verificacoes": [
+    {
+      "codigo": "mppt_corrente_imp",
+      "status": "ok",
+      "etapa": "geracao",
+      "alvo": "INV-1 MPPT1",
+      "titulo": "Corrente de entrada do MPPT",
+      "mensagem": "INV-1 MPPT1: Imp 13,41 A ≤ 13,50 A.",
+      "conferido": true,
+      "valores": {
+        "impTotalA": 13.41,
+        "imaxA": 13.5
+      }
+    },
+    {
+      "codigo": "mppt_corrente_isc",
+      "status": "ok",
+      "etapa": "geracao",
+      "alvo": "INV-1 MPPT1",
+      "titulo": "Corrente de curto do MPPT",
+      "mensagem": "INV-1 MPPT1: Isc 14,15 A ≤ 16,90 A.",
+      "conferido": true,
+      "valores": {
+        "iscTotalA": 14.15,
+        "iscMaxA": 16.9
+      }
+    },
+    {
+      "codigo": "mppt_corrente_imp",
+      "status": "ok",
+      "etapa": "geracao",
+      "alvo": "INV-1 MPPT2",
+      "titulo": "Corrente de entrada do MPPT",
+      "mensagem": "INV-1 MPPT2: Imp 13,41 A ≤ 27,00 A.",
+      "conferido": true,
+      "valores": {
+        "impTotalA": 13.41,
+        "imaxA": 27.0
+      }
+    },
+    {
+      "codigo": "mppt_corrente_isc",
+      "status": "ok",
+      "etapa": "geracao",
+      "alvo": "INV-1 MPPT2",
+      "titulo": "Corrente de curto do MPPT",
+      "mensagem": "INV-1 MPPT2: Isc 14,15 A ≤ 33,80 A.",
+      "conferido": true,
+      "valores": {
+        "iscTotalA": 14.15,
+        "iscMaxA": 33.8
+      }
+    },
+    {
+      "codigo": "voc_inversor",
+      "status": "ok",
+      "etapa": "geracao",
+      "alvo": "INV-1",
+      "titulo": "Voc no frio × inversor",
+      "mensagem": "INV-1 MPPT1 e MPPT2: Voc a 0 °C = 405,3 V ≤ 600 V.",
+      "conferido": true,
+      "valores": {
+        "vocFrioV": 405.259,
+        "tensaoCcMaxV": 600.0,
+        "margemV": 194.7,
+        "tempLimiteC": -204.228
+      }
+    },
+    {
+      "codigo": "voc_modulo",
+      "status": "ok",
+      "etapa": "geracao",
+      "alvo": "INV-1",
+      "titulo": "Voc no frio × módulo",
+      "mensagem": "INV-1 MPPT1 e MPPT2: Voc a 0 °C = 405,3 V ≤ 1.500 V do módulo.",
+      "conferido": true,
+      "valores": {
+        "vocFrioV": 405.259,
+        "tensaoMaxSistemaV": 1500.0
+      }
+    },
+    {
+      "codigo": "faixa_mppt",
+      "status": "ok",
+      "etapa": "geracao",
+      "alvo": "INV-1",
+      "titulo": "Faixa de MPPT",
+      "mensagem": "INV-1 MPPT1 e MPPT2: Vmp 280,0 V (70 °C) a 335,2 V (0 °C), dentro da faixa de MPPT 60–550 V.",
+      "conferido": true,
+      "valores": {
+        "vmpQuenteV": 279.962,
+        "vmpFrioV": 335.166,
+        "mpptMinV": 60.0,
+        "mpptMaxV": 550.0
+      }
+    },
+    {
+      "codigo": "tensao_partida",
+      "status": "ok",
+      "etapa": "geracao",
+      "alvo": "INV-1",
+      "titulo": "Tensão de partida",
+      "mensagem": "INV-1 MPPT1 e MPPT2: Vmp a 70 °C = 280,0 V ≥ partida de 100 V.",
+      "conferido": true,
+      "valores": {
+        "vmpQuenteV": 279.962,
+        "tensaoPartidaV": 100.0
+      }
+    },
+    {
+      "codigo": "potencia_cc_max",
+      "status": "ok",
+      "etapa": "geracao",
+      "alvo": "INV-1",
+      "titulo": "Potência CC máxima",
+      "mensagem": "INV-1: 8,46 kWp ≤ 12,00 kW.",
+      "conferido": true,
+      "valores": {
+        "potenciaCcW": 8460.0,
+        "potenciaCcMaxW": 12000.0
+      }
+    },
+    {
+      "codigo": "relacao_cc_ca",
+      "status": "ok",
+      "etapa": "geracao",
+      "alvo": "INV-1",
+      "titulo": "Relação CC/CA",
+      "mensagem": "INV-1: relação CC/CA 1,06 (8,46 kWp / 8,00 kW).",
+      "conferido": true,
+      "valores": {
+        "relacao": 1.058,
+        "potenciaCcW": 8460.0,
+        "potenciaCaW": 8000.0,
+        "relacaoMaxFabricante": null
+      }
+    },
+    {
+      "codigo": "disjuntor_cc",
+      "status": "ok",
+      "etapa": "protecoes",
+      "alvo": "INV-1",
+      "titulo": "Disjuntor CC",
+      "mensagem": "INV-1: 40 A ≥ 1,25 × Isc (17,69 A).",
+      "conferido": true,
+      "valores": {
+        "disjuntorA": 40.0,
+        "minimoA": 17.688
+      }
+    },
+    {
+      "codigo": "disjuntorCcVcc",
+      "status": "ok",
+      "etapa": "protecoes",
+      "alvo": "INV-1",
+      "titulo": "Tensão do disjuntor CC",
+      "mensagem": "INV-1: 1.000 V ≥ Voc a 0 °C (405,3 V).",
+      "conferido": true,
+      "valores": {
+        "valorV": 1000.0,
+        "vocFrioV": 405.259
+      }
+    },
+    {
+      "codigo": "dpsCcUcpvV",
+      "status": "ok",
+      "etapa": "protecoes",
+      "alvo": "INV-1",
+      "titulo": "DPS CC (Ucpv)",
+      "mensagem": "INV-1: 1.000 V ≥ Voc a 0 °C (405,3 V).",
+      "conferido": true,
+      "valores": {
+        "valorV": 1000.0,
+        "vocFrioV": 405.259
+      }
+    },
+    {
+      "codigo": "disjuntor_ca",
+      "status": "ok",
+      "etapa": "protecoes",
+      "alvo": "INV-1",
+      "titulo": "Disjuntor CA",
+      "mensagem": "INV-1: 50 A ≥ corrente máxima de saída (38,3 A).",
+      "conferido": true,
+      "valores": {
+        "disjuntorA": 50.0,
+        "correnteA": 38.3
+      }
+    },
+    {
+      "codigo": "protecoes_sem_valor",
+      "status": "atencao",
+      "etapa": "protecoes",
+      "alvo": "INV-1",
+      "titulo": "Dados dos componentes",
+      "mensagem": "INV-1: informe DPS CC In, capacidade de interrupção do disjuntor CA e DPS CA Imax (dado do fabricante do componente; o cálculo não sugere).",
+      "conferido": false,
+      "valores": {}
+    },
+    {
+      "codigo": "queda_cc",
+      "status": "ok",
+      "etapa": "protecoes",
+      "alvo": "INV-1",
+      "titulo": "Queda de tensão CC",
+      "mensagem": "INV-1: distância módulos → inversor não informada; comprimento máximo do cabo CC de 6 mm² para 1 %: 32 m.",
+      "conferido": true,
+      "valores": {
+        "lmaxM": 32.0,
+        "secaoMm2": 6.0
+      }
+    },
+    {
+      "codigo": "cabo_ca_iz",
+      "status": "ok",
+      "etapa": "protecoes",
+      "alvo": "INV-1",
+      "titulo": "Cabo CA inversor → QDCA",
+      "mensagem": "INV-1: disjuntor de 50 A ≤ Iz de 57,0 A do cabo de 10 mm² PVC (inversor → QDCA).",
+      "conferido": true,
+      "valores": {
+        "disjuntorA": 50.0,
+        "izA": 57,
+        "secaoMm2": 10.0
+      }
+    },
+    {
+      "codigo": "cabo_ca_iz",
+      "status": "ok",
+      "etapa": "protecoes",
+      "alvo": "INV-1",
+      "titulo": "Cabo CA QDCA → QDG",
+      "mensagem": "INV-1: disjuntor de 50 A ≤ Iz de 57,0 A do cabo de 10 mm² PVC (QDCA → QDG).",
+      "conferido": true,
+      "valores": {
+        "disjuntorA": 50.0,
+        "izA": 57,
+        "secaoMm2": 10.0
+      }
+    },
+    {
+      "codigo": "queda_ca",
+      "status": "ok",
+      "etapa": "protecoes",
+      "alvo": "INV-1",
+      "titulo": "Queda de tensão CA",
+      "mensagem": "INV-1: distância inversor → QDG não informada; comprimento máximo com 10 mm² para 2 % a 38,3 A: 26 m.",
+      "conferido": true,
+      "valores": {
+        "lmaxM": 26.0,
+        "secaoMm2": 10.0
+      }
+    },
+    {
+      "codigo": "mppt_corrente_imp",
+      "status": "ok",
+      "etapa": "geracao",
+      "alvo": "INV-2 MPPT1",
+      "titulo": "Corrente de entrada do MPPT",
+      "mensagem": "INV-2 MPPT1: Imp 14,91 A ≤ 16,00 A.",
+      "conferido": true,
+      "valores": {
+        "impTotalA": 14.91,
+        "imaxA": 16.0
+      }
+    },
+    {
+      "codigo": "mppt_corrente_isc",
+      "status": "ok",
+      "etapa": "geracao",
+      "alvo": "INV-2 MPPT1",
+      "titulo": "Corrente de curto do MPPT",
+      "mensagem": "INV-2 MPPT1: Isc 15,88 A ≤ 20,00 A.",
+      "conferido": true,
+      "valores": {
+        "iscTotalA": 15.88,
+        "iscMaxA": 20.0
+      }
+    },
+    {
+      "codigo": "mppt_corrente_imp",
+      "status": "ok",
+      "etapa": "geracao",
+      "alvo": "INV-2 MPPT2",
+      "titulo": "Corrente de entrada do MPPT",
+      "mensagem": "INV-2 MPPT2: Imp 14,91 A ≤ 16,00 A.",
+      "conferido": true,
+      "valores": {
+        "impTotalA": 14.91,
+        "imaxA": 16.0
+      }
+    },
+    {
+      "codigo": "mppt_corrente_isc",
+      "status": "ok",
+      "etapa": "geracao",
+      "alvo": "INV-2 MPPT2",
+      "titulo": "Corrente de curto do MPPT",
+      "mensagem": "INV-2 MPPT2: Isc 15,88 A ≤ 20,00 A.",
+      "conferido": true,
+      "valores": {
+        "iscTotalA": 15.88,
+        "iscMaxA": 20.0
+      }
+    },
+    {
+      "codigo": "voc_inversor",
+      "status": "ok",
+      "etapa": "geracao",
+      "alvo": "INV-2",
+      "titulo": "Voc no frio × inversor",
+      "mensagem": "INV-2 MPPT1 e MPPT2: Voc a 0 °C = 563,3 V ≤ 600 V.",
+      "conferido": true,
+      "valores": {
+        "vocFrioV": 563.338,
+        "tensaoCcMaxV": 600.0,
+        "margemV": 36.6,
+        "tempLimiteC": -27.659
+      }
+    },
+    {
+      "codigo": "voc_modulo",
+      "status": "ok",
+      "etapa": "geracao",
+      "alvo": "INV-2",
+      "titulo": "Voc no frio × módulo",
+      "mensagem": "INV-2 MPPT1 e MPPT2: Voc a 0 °C = 563,3 V ≤ 1.500 V do módulo.",
+      "conferido": true,
+      "valores": {
+        "vocFrioV": 563.338,
+        "tensaoMaxSistemaV": 1500.0
+      }
+    },
+    {
+      "codigo": "faixa_mppt",
+      "status": "ok",
+      "etapa": "geracao",
+      "alvo": "INV-2",
+      "titulo": "Faixa de MPPT",
+      "mensagem": "INV-2 MPPT1 e MPPT2: Vmp 399,3 V (70 °C) a 478,0 V (0 °C), dentro da faixa de MPPT 80–550 V.",
+      "conferido": true,
+      "valores": {
+        "vmpQuenteV": 399.286,
+        "vmpFrioV": 478.019,
+        "mpptMinV": 80.0,
+        "mpptMaxV": 550.0
+      }
+    },
+    {
+      "codigo": "tensao_partida",
+      "status": "ok",
+      "etapa": "geracao",
+      "alvo": "INV-2",
+      "titulo": "Tensão de partida",
+      "mensagem": "INV-2 MPPT1 e MPPT2: Vmp a 70 °C = 399,3 V ≥ partida de 70 V.",
+      "conferido": true,
+      "valores": {
+        "vmpQuenteV": 399.286,
+        "tensaoPartidaV": 70.0
+      }
+    },
+    {
+      "codigo": "potencia_cc_max",
+      "status": "ok",
+      "etapa": "geracao",
+      "alvo": "INV-2",
+      "titulo": "Potência CC máxima",
+      "mensagem": "INV-2: 13,42 kWp ≤ 15,00 kW.",
+      "conferido": true,
+      "valores": {
+        "potenciaCcW": 13420.0,
+        "potenciaCcMaxW": 15000.0
+      }
+    },
+    {
+      "codigo": "relacao_cc_ca",
+      "status": "ok",
+      "etapa": "geracao",
+      "alvo": "INV-2",
+      "titulo": "Relação CC/CA",
+      "mensagem": "INV-2: relação CC/CA 1,28 (13,42 kWp / 10,50 kW).",
+      "conferido": true,
+      "valores": {
+        "relacao": 1.278,
+        "potenciaCcW": 13420.0,
+        "potenciaCaW": 10500.0,
+        "relacaoMaxFabricante": null
+      }
+    },
+    {
+      "codigo": "disjuntor_cc",
+      "status": "ok",
+      "etapa": "protecoes",
+      "alvo": "INV-2",
+      "titulo": "Disjuntor CC",
+      "mensagem": "INV-2: 25 A ≥ 1,25 × Isc (19,85 A).",
+      "conferido": true,
+      "valores": {
+        "disjuntorA": 25.0,
+        "minimoA": 19.85
+      }
+    },
+    {
+      "codigo": "disjuntorCcVcc",
+      "status": "ok",
+      "etapa": "protecoes",
+      "alvo": "INV-2",
+      "titulo": "Tensão do disjuntor CC",
+      "mensagem": "INV-2: 1.000 V ≥ Voc a 0 °C (563,3 V).",
+      "conferido": true,
+      "valores": {
+        "valorV": 1000.0,
+        "vocFrioV": 563.338
+      }
+    },
+    {
+      "codigo": "dpsCcUcpvV",
+      "status": "ok",
+      "etapa": "protecoes",
+      "alvo": "INV-2",
+      "titulo": "DPS CC (Ucpv)",
+      "mensagem": "INV-2: 1.000 V ≥ Voc a 0 °C (563,3 V).",
+      "conferido": true,
+      "valores": {
+        "valorV": 1000.0,
+        "vocFrioV": 563.338
+      }
+    },
+    {
+      "codigo": "disjuntor_ca",
+      "status": "ok",
+      "etapa": "protecoes",
+      "alvo": "INV-2",
+      "titulo": "Disjuntor CA",
+      "mensagem": "INV-2: 50 A ≥ corrente máxima de saída (46,0 A).",
+      "conferido": true,
+      "valores": {
+        "disjuntorA": 50.0,
+        "correnteA": 46.0
+      }
+    },
+    {
+      "codigo": "protecoes_sem_valor",
+      "status": "atencao",
+      "etapa": "protecoes",
+      "alvo": "INV-2",
+      "titulo": "Dados dos componentes",
+      "mensagem": "INV-2: informe DPS CC Imax, capacidade de interrupção do disjuntor CA e DPS CA Imax (dado do fabricante do componente; o cálculo não sugere).",
+      "conferido": false,
+      "valores": {}
+    },
+    {
+      "codigo": "queda_cc",
+      "status": "ok",
+      "etapa": "protecoes",
+      "alvo": "INV-2",
+      "titulo": "Queda de tensão CC",
+      "mensagem": "INV-2: distância módulos → inversor não informada; comprimento máximo do cabo CC de 6 mm² para 1 %: 41 m.",
+      "conferido": true,
+      "valores": {
+        "lmaxM": 41.0,
+        "secaoMm2": 6.0
+      }
+    },
+    {
+      "codigo": "cabo_ca_iz",
+      "status": "ok",
+      "etapa": "protecoes",
+      "alvo": "INV-2",
+      "titulo": "Cabo CA inversor → QDCA",
+      "mensagem": "INV-2: disjuntor de 50 A ≤ Iz de 57,0 A do cabo de 10 mm² PVC (inversor → QDCA).",
+      "conferido": true,
+      "valores": {
+        "disjuntorA": 50.0,
+        "izA": 57,
+        "secaoMm2": 10.0
+      }
+    },
+    {
+      "codigo": "cabo_ca_iz",
+      "status": "ok",
+      "etapa": "protecoes",
+      "alvo": "INV-2",
+      "titulo": "Cabo CA QDCA → QDG",
+      "mensagem": "INV-2: disjuntor de 50 A ≤ Iz de 57,0 A do cabo de 10 mm² PVC (QDCA → QDG).",
+      "conferido": true,
+      "valores": {
+        "disjuntorA": 50.0,
+        "izA": 57,
+        "secaoMm2": 10.0
+      }
+    },
+    {
+      "codigo": "queda_ca",
+      "status": "ok",
+      "etapa": "protecoes",
+      "alvo": "INV-2",
+      "titulo": "Queda de tensão CA",
+      "mensagem": "INV-2: distância inversor → QDG não informada; comprimento máximo com 10 mm² para 2 % a 46,0 A: 22 m.",
+      "conferido": true,
+      "valores": {
+        "lmaxM": 22.0,
+        "secaoMm2": 10.0
+      }
+    },
+    {
+      "codigo": "disjuntor_geral",
+      "status": "erro",
+      "etapa": "padrao",
+      "alvo": "Geral",
+      "titulo": "Corrente CA × disjuntor geral",
+      "mensagem": "Fases F1 e F2: 84,3 A somados dos inversores, acima do disjuntor geral de 63 A. Avalie o aumento de carga (padrão e disjuntor geral) junto à Energisa.",
+      "conferido": true,
+      "valores": {
+        "correnteA": 84.3,
+        "disjuntorGeralA": 63.0
+      }
+    }
+  ],
+  "contagem": {
+    "ok": 36,
+    "atencao": 2,
+    "erro": 1
+  }
+}

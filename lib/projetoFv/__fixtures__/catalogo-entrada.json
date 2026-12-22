@@ -1,0 +1,297 @@
+{
+  "modulos": [
+    {
+      "id": "00000000-0000-4000-a000-000000000101",
+      "fabricante": "Jinko",
+      "modelo": "JKM470N-60HL4-V",
+      "energisaFabricante": "254 - JINKO",
+      "energisaModelo": "1930 - JKM470N-60HL4-V",
+      "fonteTipo": "datasheet",
+      "fonteDescricao": "Datasheet Jinko JKM460-480N-60HL4-V (pacote de referência).",
+      "fonteArquivoPath": null,
+      "fonteSha256": null,
+      "pendencias": [],
+      "observacoes": null,
+      "ativo": true,
+      "pmaxW": 470,
+      "vocV": 42.38,
+      "vmpV": 35.05,
+      "iscA": 14.15,
+      "impA": 13.41,
+      "coefVocPctC": -0.25,
+      "coefIscPctC": 0.046,
+      "coefPmaxPctC": -0.3,
+      "tensaoMaxSistemaV": 1500,
+      "fusivelMaxA": 25,
+      "comprimentoMm": 1903,
+      "larguraMm": 1134,
+      "espessuraMm": 30,
+      "pesoKg": 24.2,
+      "inmetroCodigo": null
+    },
+    {
+      "id": "00000000-0000-4000-a000-000000000102",
+      "fabricante": "DAH",
+      "modelo": "DHN-66Z16/DG-610W",
+      "energisaFabricante": "250 - DAH",
+      "energisaModelo": "2290 - DHN-66Z16-DG610W",
+      "fonteTipo": "site",
+      "fonteDescricao": "Datasheet publicado na internet (seção 7.1 do pedido). Substituir pelo datasheet oficial.",
+      "fonteArquivoPath": null,
+      "fonteSha256": null,
+      "pendencias": [],
+      "observacoes": null,
+      "ativo": true,
+      "pmaxW": 610,
+      "vocV": 48.2,
+      "vmpV": 40.9,
+      "iscA": 15.88,
+      "impA": 14.91,
+      "coefVocPctC": -0.25,
+      "coefIscPctC": null,
+      "coefPmaxPctC": null,
+      "tensaoMaxSistemaV": 1500,
+      "fusivelMaxA": 30,
+      "comprimentoMm": 2382,
+      "larguraMm": 1134,
+      "espessuraMm": null,
+      "pesoKg": null,
+      "inmetroCodigo": null
+    },
+    {
+      "id": "00000000-0000-4000-a000-000000000103",
+      "fabricante": "DAH",
+      "modelo": "DHN-72X16/DG-585W",
+      "energisaFabricante": "250 - DAH",
+      "energisaModelo": null,
+      "fonteTipo": "site",
+      "fonteDescricao": "Datasheet publicado na internet (seção 7.1 do pedido). Substituir pelo datasheet oficial.",
+      "fonteArquivoPath": null,
+      "fonteSha256": null,
+      "pendencias": [],
+      "observacoes": null,
+      "ativo": true,
+      "pmaxW": 585,
+      "vocV": 51.6,
+      "vmpV": 43.8,
+      "iscA": 14.2,
+      "impA": 13.36,
+      "coefVocPctC": -0.25,
+      "coefIscPctC": null,
+      "coefPmaxPctC": null,
+      "tensaoMaxSistemaV": 1500,
+      "fusivelMaxA": 30,
+      "comprimentoMm": 2278,
+      "larguraMm": 1134,
+      "espessuraMm": null,
+      "pesoKg": null,
+      "inmetroCodigo": null
+    }
+  ],
+  "inversores": [
+    {
+      "id": "00000000-0000-4000-a000-000000000201",
+      "fabricante": "Growatt",
+      "modelo": "MIN 8000TL-X(E)",
+      "energisaFabricante": "197 - GROWATT",
+      "energisaModelo": "654 - MIN 8000TL-X(E)",
+      "fonteTipo": "datasheet",
+      "fonteDescricao": "Datasheet Growatt MIN 7000~10000 TL-X (ficha de dados em português).",
+      "fonteArquivoPath": null,
+      "fonteSha256": null,
+      "pendencias": [],
+      "observacoes": "Datasheet: proteção contra sobretensão Type II (CC) / Type III (CA); AFCI opcional (confirmar se a unidade instalada tem).",
+      "ativo": true,
+      "potenciaCaW": 8000,
+      "potenciaCaTensaoConexaoW": null,
+      "potenciaCcMaxW": 12000,
+      "relacaoCcCaMax": null,
+      "tensaoCcMaxV": 600,
+      "mpptMinV": 60,
+      "mpptMaxV": 550,
+      "tensaoPartidaV": 100,
+      "mppts": [
+        {
+          "strings": 1,
+          "imaxA": 13.5,
+          "iscMaxA": 16.9
+        },
+        {
+          "strings": 2,
+          "imaxA": 27,
+          "iscMaxA": 33.8
+        }
+      ],
+      "conexaoCa": "mono_ff",
+      "tensaoCaV": 220,
+      "correnteCaMaxA": 38.3,
+      "protecoes": {
+        "dpsCc": true,
+        "dpsCa": true,
+        "seccionadoraCc": true,
+        "afci": null,
+        "antiIlhamento": true
+      },
+      "inmetroCertificado": true,
+      "inmetroRegistro": null
+    },
+    {
+      "id": "00000000-0000-4000-a000-000000000202",
+      "fabricante": "Hypontech",
+      "modelo": "HPS-10500T",
+      "energisaFabricante": "354 - HYPONTECH",
+      "energisaModelo": "1385 - HPS-10500T",
+      "fonteTipo": "manual_fabricante",
+      "fonteDescricao": "Datasheet publicado na internet; correntes de entrada do manual da série HPS Pro.",
+      "fonteArquivoPath": null,
+      "fonteSha256": null,
+      "pendencias": [
+        {
+          "campo": "mppts",
+          "motivo": "Correntes de entrada (16 A / 20 A) informadas por string no manual da série HPS Pro. Confirmar pela plaqueta o nº de strings e a corrente por MPPT."
+        }
+      ],
+      "observacoes": null,
+      "ativo": true,
+      "potenciaCaW": 10500,
+      "potenciaCaTensaoConexaoW": 10100,
+      "potenciaCcMaxW": 15000,
+      "relacaoCcCaMax": null,
+      "tensaoCcMaxV": 600,
+      "mpptMinV": 80,
+      "mpptMaxV": 550,
+      "tensaoPartidaV": 70,
+      "mppts": [
+        {
+          "strings": null,
+          "imaxA": 16,
+          "iscMaxA": 20
+        },
+        {
+          "strings": null,
+          "imaxA": 16,
+          "iscMaxA": 20
+        },
+        {
+          "strings": null,
+          "imaxA": 16,
+          "iscMaxA": 20
+        }
+      ],
+      "conexaoCa": "mono_ff",
+      "tensaoCaV": 220,
+      "correnteCaMaxA": 46,
+      "protecoes": {
+        "dpsCc": null,
+        "dpsCa": null,
+        "seccionadoraCc": null,
+        "afci": null,
+        "antiIlhamento": null
+      },
+      "inmetroCertificado": null,
+      "inmetroRegistro": null
+    },
+    {
+      "id": "00000000-0000-4000-a000-000000000203",
+      "fabricante": "Solis",
+      "modelo": "S6-GR1P7K2",
+      "energisaFabricante": null,
+      "energisaModelo": null,
+      "fonteTipo": "site",
+      "fonteDescricao": "Datasheet Solis S6-GR1P(7-8)K2 publicado na internet.",
+      "fonteArquivoPath": null,
+      "fonteSha256": null,
+      "pendencias": [
+        {
+          "campo": "tensaoCcMaxV",
+          "motivo": "Há versão do datasheet com 600 V. Cadastrado o valor mais restritivo (550 V); confirmar pela plaqueta."
+        }
+      ],
+      "observacoes": null,
+      "ativo": true,
+      "potenciaCaW": 7000,
+      "potenciaCaTensaoConexaoW": null,
+      "potenciaCcMaxW": 11900,
+      "relacaoCcCaMax": null,
+      "tensaoCcMaxV": 550,
+      "mpptMinV": 90,
+      "mpptMaxV": 500,
+      "tensaoPartidaV": 90,
+      "mppts": [
+        {
+          "strings": null,
+          "imaxA": 14,
+          "iscMaxA": 19.5
+        },
+        {
+          "strings": null,
+          "imaxA": 14,
+          "iscMaxA": 19.5
+        }
+      ],
+      "conexaoCa": "mono_ff",
+      "tensaoCaV": 220,
+      "correnteCaMaxA": 31.8,
+      "protecoes": {
+        "dpsCc": null,
+        "dpsCa": null,
+        "seccionadoraCc": null,
+        "afci": null,
+        "antiIlhamento": null
+      },
+      "inmetroCertificado": null,
+      "inmetroRegistro": null
+    },
+    {
+      "id": "00000000-0000-4000-a000-000000000204",
+      "fabricante": "Solis",
+      "modelo": "S6-GR1P10K03-NV-ND",
+      "energisaFabricante": null,
+      "energisaModelo": null,
+      "fonteTipo": "plaqueta",
+      "fonteDescricao": "Foto da plaqueta (pacote de referência).",
+      "fonteArquivoPath": null,
+      "fonteSha256": null,
+      "pendencias": [],
+      "observacoes": "Plaqueta: 1/N/PE 220 V; em rede 127/220 V é ligado entre duas fases.",
+      "ativo": true,
+      "potenciaCaW": 10000,
+      "potenciaCaTensaoConexaoW": null,
+      "potenciaCcMaxW": null,
+      "relacaoCcCaMax": null,
+      "tensaoCcMaxV": 550,
+      "mpptMinV": 50,
+      "mpptMaxV": 500,
+      "tensaoPartidaV": null,
+      "mppts": [
+        {
+          "strings": null,
+          "imaxA": 20,
+          "iscMaxA": 25
+        },
+        {
+          "strings": null,
+          "imaxA": 20,
+          "iscMaxA": 25
+        },
+        {
+          "strings": null,
+          "imaxA": 20,
+          "iscMaxA": 25
+        }
+      ],
+      "conexaoCa": "mono_ff",
+      "tensaoCaV": 220,
+      "correnteCaMaxA": 45.5,
+      "protecoes": {
+        "dpsCc": null,
+        "dpsCa": null,
+        "seccionadoraCc": null,
+        "afci": null,
+        "antiIlhamento": null
+      },
+      "inmetroCertificado": null,
+      "inmetroRegistro": null
+    }
+  ]
+}

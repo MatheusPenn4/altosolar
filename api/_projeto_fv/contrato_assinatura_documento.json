@@ -1,0 +1,22 @@
+[
+ ": object",
+ "codigo: string",
+ "croqui.credito: string|null",
+ "croqui.imagemBase64: string|null",
+ "croqui.imagemRotacao: enum(0|180|270|90)|null",
+ "croqui.imagemTipo: enum(image/jpeg|image/png)|null",
+ "croqui.modo: enum(desenho|imagem|satelite)",
+ "croqui.vias: array|null",
+ "croqui.vias[].classe: string",
+ "croqui.vias[].nome: string|null",
+ "croqui.vias[].pontos: array",
+ "croqui.vias[].pontos[]: array",
+ "croqui.vias[].pontos[][]: number",
+ "croqui.vias[]: object",
+ "croqui.zoom: integer",
+ "croqui: object|null",
+ "dataEmissao: string",
+ "latitude: number|null",
+ "longitude: number|null",
+ "revisao: string|null"
+]

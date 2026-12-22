@@ -11,5 +11,7 @@ export const config = {
     "/api/orcamentos/:path*",
     "/api/propostas/:path*",
     "/api/clientes/:path*",
+    "/api/equipamentos/:path*",
+    "/api/projetos-fv/:path*",
   ],
 };

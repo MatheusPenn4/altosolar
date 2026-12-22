@@ -126,6 +126,18 @@ necessário `PROPOSAL_PDF_INTERNAL_SECRET` — gere um valor aleatório (`openss
 use o **mesmo** valor tanto localmente quanto nas duas variáveis de ambiente da Vercel (a
 variável é lida tanto pela rota Node quanto pela função Python).
 
+**Projeto FV (motor de cálculo):** `next dev` não executa as funções Python da pasta `api/`.
+Para usar a etapa "Verificações" localmente, rode em outro terminal
+
+```bash
+npm run dev:python
+```
+
+e coloque `PROJETO_FV_PY_URL=http://127.0.0.1:3001` no `.env.local`. Na Vercel essa variável
+fica vazia: a função `api/projeto-fv-calcular.py` roda sozinha e usa o mesmo
+`PROPOSAL_PDF_INTERNAL_SECRET`. Se o motor mudar de propósito, regrave as saídas de referência
+com `ATUALIZAR_SAIDAS=1 pytest tests/` (em `api/_projeto_fv`) e revise o diff.
+
 Para trabalhar no gerador Python isoladamente:
 
 ```bash
@@ -198,6 +210,7 @@ autenticado com `profiles.ativo = true`).
 ```bash
 npm run test                                    # Vitest — inclui lib/proposalTemplate
 cd api/_proposal_generator && pytest tests/     # geração, validação, overflow, concorrência
+cd api/_projeto_fv && pytest tests/             # motor de cálculo do Projeto FV (casos 7.2 e 7.3)
 ```
 
 Os testes Python cobrem: geração com dados de demonstração e com dados realistas (menos itens
