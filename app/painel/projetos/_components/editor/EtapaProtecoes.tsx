@@ -49,7 +49,7 @@ function dicaVazio(v: ValorAdotado | undefined): string {
   return "informe (dado do componente)";
 }
 
-/** Strings em paralelo: a proteção por string só é obrigatória se (Sp − 1) × Isc passar do fusível do módulo. */
+/** Strings em paralelo: a proteção por string só é obrigatória se a corrente reversa passar do fusível do módulo. */
 function dicaProtecaoString(calc: InversorCalculado | undefined): string {
   const v = calc?.protecoes.protecaoStringA;
   if (v?.sugerido != null) return `sugerido: ${formatarNumeroBR(v.sugerido)}`;
@@ -60,12 +60,14 @@ function dicaProtecaoString(calc: InversorCalculado | undefined): string {
 
 function textoProtecaoString(calc: InversorCalculado | undefined): string {
   const ps = calc?.mppts.flatMap((m) => (m.protecaoString ? [{ ...m.protecaoString, mppt: m.indice }] : [])) ?? [];
-  if (!ps.length) return "Obrigatória só se (nº de strings − 1) × Isc passar do fusível máximo do módulo (NBR 16690).";
+  if (!ps.length) return "Obrigatória só se a corrente reversa, (nº de strings − 1) × Isc, passar do fusível máximo do módulo (NBR 16690; regra em Configurações → Projeto FV).";
   return ps
     .map(
       (x) =>
-        `MPPT${x.mppt}: (${x.strings} − 1) × ${formatarNumeroBR(x.iscA, 2)} A = ${formatarNumeroBR(x.correnteReversaA, 2)} A ${x.obrigatoria ? ">" : "≤"} fusível ${formatarNumeroBR(x.fusivelMaxA)} A` +
-        (x.obrigatoria ? ` → obrigatória, ${formatarNumeroBR(x.minA, 2)} A < In < ${formatarNumeroBR(x.maxA, 2)} A e In ≤ ${formatarNumeroBR(x.fusivelMaxA)} A.` : " → não obrigatória."),
+        `MPPT${x.mppt}: (${x.strings} − 1) × ${(x.fatorIsc ?? 1) > 1 ? `${formatarNumeroBR(x.fatorIsc ?? 1, 2)} × ` : ""}${formatarNumeroBR(x.iscA, 2)} A = ${formatarNumeroBR(x.correnteReversaA, 2)} A ${x.obrigatoria ? ">" : "≤"} fusível ${formatarNumeroBR(x.fusivelMaxA)} A` +
+        (x.obrigatoria
+          ? ` → obrigatória, ${formatarNumeroBR(x.minA, 2)} A < In < ${formatarNumeroBR(x.maxA, 2)} A e In ≤ ${formatarNumeroBR(x.fusivelMaxA)} A, ${x.polos === "positivo" ? "no polo +" : "nos polos + e −"}.`
+          : " → não obrigatória."),
     )
     .join(" ");
 }
@@ -156,6 +158,16 @@ export function EtapaProtecoes({
               {CABOS.map((c) => (
                 <CampoNum key={c.chave} label={c.label} unidade="mm²" dica={c.dica} valor={inv.cabos[c.chave]} onValor={s("cabos", c.chave)} placeholder={dicaVazio(calc?.cabos[c.chave])} />
               ))}
+              {inv.mppts.some((m) => m.strings.length > 1) && (
+                <CampoNum
+                  label="Cabo CC depois da junção das strings"
+                  unidade="mm²"
+                  dica="Da junção das strings em paralelo até o inversor. Iz ≥ In do disjuntor CC do MPPT (NBR 5410, B1, 90 °C)."
+                  valor={inv.cabos.ccJuncaoMm2}
+                  onValor={s("cabos", "ccJuncaoMm2")}
+                  placeholder={dicaVazio(calc?.cabos.ccJuncaoMm2)}
+                />
+              )}
             </Grupo>
             <Grupo titulo="Distâncias (para a queda de tensão)">
               <CampoNum

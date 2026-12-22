@@ -9,7 +9,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { ErroMotorCalculo, chamarMotorCalculo, hashEntrada, montarEntradaCalculo, urlMotor } from "@/lib/projetoFv/chamarMotor";
 import { lerDadosProjeto } from "@/lib/projetoFv/schema";
-import { carregarCatalogo, usuarioAtual } from "@/lib/projetoFv/servidor";
+import { carregarCatalogo, carregarRegrasCalculo, usuarioAtual } from "@/lib/projetoFv/servidor";
 import type { UltimaVerificacao } from "@/lib/projetoFv/calculo";
 
 export const runtime = "nodejs";
@@ -33,7 +33,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     );
   }
 
-  const entrada = montarEntradaCalculo(dados, await carregarCatalogo(supabase));
+  const [catalogo, { regras }] = await Promise.all([carregarCatalogo(supabase), carregarRegrasCalculo(supabase)]);
+  const entrada = montarEntradaCalculo(dados, catalogo, regras);
   let verificacao: UltimaVerificacao;
   try {
     const resultado = await chamarMotorCalculo(entrada, urlMotor(request.headers));

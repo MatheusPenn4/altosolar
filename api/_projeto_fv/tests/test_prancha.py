@@ -139,14 +139,36 @@ def test_tres_strings_em_paralelo_com_protecao_por_string():
     p = gerar(TODOS["paralelo_3_jinko"])
     assert p.resultado["inversores"][0]["protecoes"]["protecaoStringA"]["adotado"] == 25
     mf = _textos(p, "multifilar")
-    # Um fusível por string do paralelo (FS1 a FS3), além do disjuntor do MPPT.
-    assert {"FS1", "FS2", "FS3"} <= set(mf) and "FS4" not in mf
-    assert "FS1 a FS3 (nas strings): fusível gPV 25 A – 1000 Vcc" in mf
-    assert "FS1 a FS3 gPV 25 A" in _textos(p, "unifilar")
+    # Padrão: um fusível em cada polo de cada string do paralelo (FS1+ e FS1− a FS3+ e FS3−).
+    assert {"FS1+", "FS1−", "FS2+", "FS2−", "FS3+", "FS3−"} <= set(mf) and "FS4+" not in mf
+    assert "FS1+/− a FS3+/− (nas strings, polos + e −): fusível gPV 25 A – 1000 Vcc" in mf
+    assert "FS1+/− a FS3+/− gPV 25 A" in _textos(p, "unifilar")
     quadro = " ".join(_textos(p, "quadro"))
-    assert "proteção por string, 1,5·Isc < In < 2,4·Isc" in quadro
+    assert "(Sp−1)·1,25·Isc > fusível (25 A) → fusível por string (+ e −), 1,5·Isc < In < 2,4·Isc" in quadro
     c = _celulas(TODOS["paralelo_3_jinko"])
     assert "(string 25 A)" in c["Disjuntor CC / DPS CC"][0] and CHECK in c["Disjuntor CC / DPS CC"][0]
+    # Cabo da junção ao inversor: 10 mm² (Iz 75 A) para o disjuntor de 63 A.
+    assert c["Cabo CC da junção ao inversor"][0] == f"10 mm²: Iz 75 A / disj. 63 A  {CHECK}"
+    assert any("da junção ao inversor: 10 mm²" in t for t in mf)
+    assert "6 mm² / 10 mm²" in _textos(p, "unifilar")
+
+
+def test_protecao_por_string_so_no_positivo_quando_configurado():
+    e = copy.deepcopy(TODOS["paralelo_3_jinko"])
+    e["regras"] = {"protecaoStringPolos": "positivo"}
+    mf = _textos(gerar(e), "multifilar")
+    assert {"FS1", "FS2", "FS3"} <= set(mf) and "FS1−" not in mf
+    assert "FS1 a FS3 (nas strings): fusível gPV 25 A – 1000 Vcc" in mf
+
+
+def test_cabo_da_juncao_sem_secao_trava_a_emissao():
+    from prancha.faltas import faltas_explicitas
+
+    e = copy.deepcopy(TODOS["paralelo_3_jinko"])
+    e["dados"]["inversores"][0]["protecoes"]["disjuntorCcA"] = 200  # nenhum cabo até 35 mm² protegido
+    en = EntradaCalculo.model_validate(e)
+    m = montar_modelo(en, calcular(en), DocumentoPrancha.model_validate(documento()))
+    assert "INV-1 – Cabos: cabo CC depois da junção das strings" in faltas_explicitas(m)
 
 
 def test_protecao_por_string_obrigatoria_trava_a_emissao():

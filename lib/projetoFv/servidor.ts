@@ -7,6 +7,7 @@ import { inversorDaLinha, moduloDaLinha } from "./equipamentos";
 import type { CatalogoCompleto } from "./catalogo";
 import { lerKitProtecoes, type KitProtecoes } from "./kit";
 import { montarEntradaCalculo } from "./chamarMotor";
+import { REGRAS_PADRAO, regrasCalculoSchema, type RegrasCalculo } from "./calculo";
 import { lerDadosProjeto } from "./schema";
 
 export async function usuarioAtual() {
@@ -38,6 +39,23 @@ export async function carregarKitProtecoes(supabase: ClienteSupabase): Promise<K
 }
 
 /**
+ * Regras ajustáveis do cálculo (Configurações → Projeto FV, migration 0013).
+ * Sem a migration, ou com valor inesperado, vale o padrão conservador.
+ */
+export async function carregarRegrasCalculo(supabase: ClienteSupabase): Promise<{ regras: RegrasCalculo; migrationAplicada: boolean }> {
+  const { data, error } = await supabase
+    .from("pv_configuracoes")
+    .select("protecao_string_criterio, protecao_string_polos")
+    .maybeSingle();
+  if (error || !data) return { regras: { ...REGRAS_PADRAO }, migrationAplicada: false };
+  const lido = regrasCalculoSchema.safeParse({
+    protecaoStringCriterio: data.protecao_string_criterio ?? undefined,
+    protecaoStringPolos: data.protecao_string_polos ?? undefined,
+  });
+  return { regras: lido.success ? lido.data : { ...REGRAS_PADRAO }, migrationAplicada: true };
+}
+
+/**
  * Projeto + entrada do cálculo montada a partir do que está SALVO.
  * `problemas` não vazio = dados salvos com formato inesperado (não calcular).
  */
@@ -45,6 +63,6 @@ export async function carregarProjetoParaCalculo(supabase: ClienteSupabase, id: 
   const { data: projeto, error } = await supabase.from("pv_projetos").select("id, codigo, status, dados").eq("id", id).maybeSingle();
   if (error || !projeto) return null;
   const { dados, problemas } = lerDadosProjeto(projeto.dados);
-  const catalogo = await carregarCatalogo(supabase);
-  return { projeto, dados, problemas, catalogo, entrada: montarEntradaCalculo(dados, catalogo) };
+  const [catalogo, { regras }] = await Promise.all([carregarCatalogo(supabase), carregarRegrasCalculo(supabase)]);
+  return { projeto, dados, problemas, catalogo, entrada: montarEntradaCalculo(dados, catalogo, regras) };
 }

@@ -92,6 +92,8 @@ export const cabosInversorSchema = z.object({
   /** QDCA → QDG (em branco = mesma bitola do trecho inversor → QDCA) */
   caQdcaQdgMm2: numPos,
   peMm2: numPos,
+  /** Strings em paralelo: junção das strings → inversor (em branco = sugerido pelo cálculo). */
+  ccJuncaoMm2: numPos.default(null),
 });
 export type CabosInversor = z.infer<typeof cabosInversorSchema>;
 
@@ -293,7 +295,7 @@ export function novoInversor(status: "existente" | "novo" = "novo"): InversorPro
     fases: ["F1", "F2"],
     mppts: [],
     protecoes: protecoesVazias(),
-    cabos: { ccMm2: null, caInversorQdcaMm2: null, caQdcaQdgMm2: null, peMm2: null },
+    cabos: { ccMm2: null, caInversorQdcaMm2: null, caQdcaQdgMm2: null, peMm2: null, ccJuncaoMm2: null },
     distancias: { moduloInversorM: null, inversorQdgM: null },
     isolacaoCa: "pvc_70",
   };

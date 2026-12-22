@@ -5,7 +5,7 @@ from __future__ import annotations
 from reportlab.lib.colors import HexColor, white
 
 from calculo.motor import lista_br
-from prancha.base import C_INK, C_LGR, C_MODD, C_PE, D
+from prancha.base import C_GRY, C_INK, C_LGR, C_MODD, C_PE, D
 from prancha.modelo import TRACO, InversorV, Modelo, faixa_numeros, inteiro_ou, iu, kw, kwp, mm2, num
 
 TRACEJADO = [2.2, 1.2]
@@ -69,14 +69,20 @@ def ramo(d: D, m: Modelo, inv: InversorV, yb: float) -> None:
     d.breaker(216, yb, C_INK, 8)
     d.text(220, yb + 5.6, f"{faixa_numeros(inv.q_sb)} {iu(inv.prot('disjuntorCcA'), 'A')}", 1.9, "FB", C_INK, "c", maxw=17)
     if inv.f_strings:
-        d.text(220, yb - 8.0, f"{faixa_numeros(inv.f_strings)} gPV {iu(inv.prot('protecaoStringA'), 'A')}", 1.7, "F", C_INK, "c", maxw=17)
+        d.text(220, yb - 8.0, f"{inv.f_txt} gPV {iu(inv.prot('protecaoStringA'), 'A')}", 1.7, "F", C_INK, "c", maxw=17)
     d.dps(240, yb, yb - 11, C_INK, h=5.5, ym=yb - 5.5)
     d.gnd(240, yb - 11, C_PE, 0.9)
     d.text(242.5, yb - 6.4, "DPS", 1.8, "F")
     n_cond = 2 * len(inv.circuitos)  # strings em paralelo chegam unidas à string box
     ticks(d, 254, yb, n_cond, passo=1.6 if n_cond <= 4 else 1.0)
     d.text(256.5, yb + 3.2, "CC", 1.8, "F", C_INK, "c")
-    d.text(256.5, yb - 4.8, mm2(inv.cabo("ccMm2")), 1.8, "F", C_INK, "c", maxw=11)
+    ccj = inv.cabo("ccJuncaoMm2")
+    if inv.tem_juncao and ccj is not None and ccj != inv.cabo("ccMm2"):
+        # Strings unidas antes da string box: o trecho até o inversor tem outra seção.
+        d.text(256.5, yb - 4.8, f"{mm2(inv.cabo('ccMm2'))} / {mm2(ccj)}", 1.8, "F", C_INK, "c", maxw=11)
+        d.text(256.5, yb - 7.0, "strings / junção", 1.4, "FI", C_GRY, "c", maxw=11)
+    else:
+        d.text(256.5, yb - 4.8, mm2(inv.cabo("ccMm2")), 1.8, "F", C_INK, "c", maxw=11)
     for i in range(3):
         d.module(263 + i * 9, yb - 4, 8, 8, "", "")
     d.text(291, yb - 1.2, "…", 2.6, "FB", C_MODD)

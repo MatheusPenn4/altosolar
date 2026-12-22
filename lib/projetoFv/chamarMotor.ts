@@ -10,7 +10,7 @@
 import { createHash } from "node:crypto";
 import { resolverUrlBaseInterna } from "@/lib/proposalTemplate/chamarGerador";
 import type { CatalogoCompleto } from "./catalogo";
-import { resultadoCalculoSchema, type EntradaCalculo, type ResultadoCalculo } from "./calculo";
+import { resultadoCalculoSchema, type EntradaCalculo, type RegrasCalculo, type ResultadoCalculo } from "./calculo";
 import { ErroPrancha, respostaPranchaSchema, type DocumentoPrancha, type PranchaGerada } from "./prancha";
 import type { DadosProjeto } from "./schema";
 
@@ -23,8 +23,12 @@ export class ErroMotorCalculo extends Error {
   }
 }
 
-/** Só os equipamentos usados no projeto (a cópia vai junto com o resultado). */
-export function montarEntradaCalculo(dados: DadosProjeto, catalogo: CatalogoCompleto): EntradaCalculo {
+/**
+ * Só os equipamentos usados no projeto (a cópia vai junto com o resultado) e as
+ * regras ajustáveis de Configurações → Projeto FV. As regras entram no hash:
+ * trocar uma regra deixa a verificação desatualizada.
+ */
+export function montarEntradaCalculo(dados: DadosProjeto, catalogo: CatalogoCompleto, regras: RegrasCalculo): EntradaCalculo {
   const idsInversores = new Set(dados.inversores.map((i) => i.equipamentoId).filter(Boolean));
   const idsModulos = new Set(
     dados.inversores.flatMap((i) => i.mppts.flatMap((m) => m.strings.map((s) => s.moduloId))).filter(Boolean),
@@ -35,6 +39,7 @@ export function montarEntradaCalculo(dados: DadosProjeto, catalogo: CatalogoComp
       modulos: catalogo.modulos.filter((m) => idsModulos.has(m.id ?? null)),
       inversores: catalogo.inversores.filter((i) => idsInversores.has(i.id ?? null)),
     },
+    regras,
   };
 }
 

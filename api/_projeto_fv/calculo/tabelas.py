@@ -42,8 +42,12 @@ TENSAO_FN_V = 127.0
 TENSAO_FF_V = 220.0
 
 FATOR_DISJUNTOR_CC = 1.25
-# Proteção por string (NBR 16690, 5.3.11.1): 1,5 × Isc < In < 2,4 × Isc e In ≤ fusível
-# máximo do módulo. Obrigatória quando (Sp − 1) × Isc passa do fusível máximo.
+# Isc máximo do módulo = 1,25 × Isc STC (NBR 16690). Usado, por padrão, na corrente
+# reversa que decide se a proteção por string é obrigatória (regra configurável).
+FATOR_ISC_MAX = 1.25
+# Proteção por string (NBR 16690, 5.3.11.1): 1,5 × Isc < In < 2,4 × Isc (Isc STC) e
+# In ≤ fusível máximo do módulo. Obrigatória quando (Sp − 1) × Isc máx. (ou Isc STC,
+# conforme a configuração) passa do fusível máximo.
 FATOR_STRING_MIN = 1.5
 FATOR_STRING_MAX = 2.4
 # Correntes nominais usuais de fusíveis gPV (IEC 60269-6).
@@ -72,6 +76,16 @@ def iz(secao_mm2: float, trifasico: bool, isolacao: str = "pvc_70") -> float | N
     else:
         tabela = IZ_3_CONDUTORES if trifasico else IZ_2_CONDUTORES
     return tabela.get(float(secao_mm2))
+
+
+def iz_cc(secao_mm2: float) -> float | None:
+    """Iz do cabo CC (2 condutores carregados: + e −).
+
+    Usa a coluna B1 de cobre a 90 °C da NBR 5410 (a mesma do EPR/HEPR), que é
+    conservadora para o cabo solar da NBR 16612 (90 °C em regime, instalado ao ar
+    costuma conduzir mais). Sem fatores de correção de temperatura ou agrupamento.
+    """
+    return iz(secao_mm2, False, "epr_90")
 
 
 def pe_minimo(secao_fase_mm2: float) -> float:

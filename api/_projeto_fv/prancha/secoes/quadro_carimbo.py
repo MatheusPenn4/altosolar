@@ -132,10 +132,14 @@ def _config_lim_todos(invs: list[InversorV]) -> str:
     if fus and None not in fus:
         limite = " (" + "/".join(inteiro_ou(v) for v in sorted(set(fus))) + " A)"
     com_f = [i for i in paralelos if i.f_strings]
+    # Corrente reversa com o Isc máximo (1,25 × Isc STC) ou o Isc STC, conforme as regras do projeto.
+    fatores = {(mp.get("protecaoString") or {}).get("fatorIsc", 1) for i in paralelos for mp in i.res["mppts"] if mp.get("protecaoString")}
+    isc = "1,25·Isc" if max(fatores, default=1) > 1 else "Isc"
     if com_f:
-        regra = f"(Sp−1)·Isc > fusível do módulo{limite}: proteção por string, 1,5·Isc < In < 2,4·Isc e ≤ fusível"
+        polos = " (+ e −)" if any(i.f_dois_polos for i in com_f) else ""
+        regra = f"(Sp−1)·{isc} > fusível{limite} → fusível por string{polos}, 1,5·Isc < In < 2,4·Isc e ≤ fusível"
     else:
-        regra = f"(Sp−1)·Isc ≤ fusível do módulo{limite}: sem proteção por string"
+        regra = f"(Sp−1)·{isc} ≤ fusível do módulo{limite}: sem proteção por string"
     if len(paralelos) == len(invs):
         return f"em paralelo: {regra}"
     return f"em paralelo: {regra}; demais: 1 string por MPPT"
@@ -170,6 +174,14 @@ def _ca_val(inv: InversorV) -> str:
     if dist is not None and ca.get("quedaPct") is not None:
         return f"{inteiro_ou(dist)} m: ΔV {br(ca['quedaPct'], 2)} % (máx. {num(ca.get('lmaxM'), 0, 'm')})"
     return f"{num(ca.get('lmaxM'), 0, 'm')} (Lmáx)"
+
+
+def _juncao_val(inv: InversorV) -> str:
+    if not inv.tem_juncao:
+        return "– (1 string por MPPT)"
+    s = inv.cabo("ccJuncaoMm2")
+    iz = T.iz_cc(s) if s is not None else None
+    return f"{mm2(s)}: Iz {num(iz, 0, 'A')} / disj. {iu(inv.prot('disjuntorCcA'), 'A')}"
 
 
 def _condutores(inv: InversorV) -> str:
@@ -236,6 +248,10 @@ def linhas_quadro(m: Modelo) -> list[Linha]:
         Linha(f"Cabo CC {_distintos([mm2(i.cabo('ccMm2')) for i in m.invs_folha])}", _cc_val,
               lambda i: f"ΔV ≤ {br(p.queda_max_cc_pct, 0)} % (máx. {br(p.queda_alerta_cc_pct, 0)} %) · ρ {br(p.rho_cu, 4)} Ω·mm²/m",
               ("queda_cc",)),
+    ] + ([
+        Linha("Cabo CC da junção ao inversor", _juncao_val, lambda i: "Iz ≥ In do disjuntor CC (B1, 90 °C)" if i.tem_juncao else "–",
+              ("cabo_cc_juncao",)),
+    ] if any(i.tem_juncao for i in m.invs_folha) else []) + [
         Linha("Cabo CA até o QDG", _ca_val,
               lambda i: f"ΔV ≤ {br(p.queda_max_ca_pct, 0)} % (máx. {br(p.queda_alerta_ca_pct, 0)} %) · inversor → QDG", ("queda_ca",)),
         Linha("Área de módulos", lambda i: num(i.res.get("areaM2"), 1, "m²"),

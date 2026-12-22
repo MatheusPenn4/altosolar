@@ -1,15 +1,20 @@
 import { Card, CardHeader } from "@/app/painel/_components/ui/Card";
 import { SubNavConfiguracoes } from "@/app/painel/configuracoes/_components/SubNavConfiguracoes";
-import { carregarKitProtecoes, usuarioAtual } from "@/lib/projetoFv/servidor";
+import { carregarKitProtecoes, carregarRegrasCalculo, usuarioAtual } from "@/lib/projetoFv/servidor";
 import { lerConfigImportacaoIa } from "@/lib/projetoFv/ia/servidor";
 import { ImportacaoIaForm } from "./_components/ImportacaoIaForm";
 import { KitProtecoesForm } from "./_components/KitProtecoesForm";
+import { RegrasProtecaoStringForm } from "./_components/RegrasProtecaoStringForm";
 
 export const metadata = { title: "Configurações · Projeto FV" };
 
 export default async function ConfiguracoesProjetoFvPage() {
   const { supabase, admin } = await usuarioAtual();
-  const [kit, ia] = await Promise.all([carregarKitProtecoes(supabase), lerConfigImportacaoIa(supabase)]);
+  const [kit, ia, regras] = await Promise.all([
+    carregarKitProtecoes(supabase),
+    lerConfigImportacaoIa(supabase),
+    carregarRegrasCalculo(supabase),
+  ]);
 
   return (
     <div className="flex flex-col gap-6">
@@ -31,6 +36,19 @@ export default async function ConfiguracoesProjetoFvPage() {
         ) : (
           <p className="text-sm text-amber-800">
             O kit ainda não está disponível: aplique a migration <code>0010_projeto_fv_kit_protecoes.sql</code> no Supabase.
+          </p>
+        )}
+      </Card>
+      <Card>
+        <CardHeader
+          title="Proteção por string (strings em paralelo)"
+          description="Regras da NBR 16690 que o responsável técnico pode ajustar depois de conferir o texto da norma. O padrão é o lado conservador."
+        />
+        {regras.migrationAplicada ? (
+          <RegrasProtecaoStringForm inicial={regras.regras} podeEditar={admin} />
+        ) : (
+          <p className="text-sm text-amber-800">
+            Usando o padrão conservador. Para ajustar, aplique a migration <code>0013_projeto_fv_regras_protecao_string.sql</code> no Supabase.
           </p>
         )}
       </Card>

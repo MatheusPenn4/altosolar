@@ -11,7 +11,8 @@ import catalogoEntrada from "../__fixtures__/catalogo-entrada.json";
 import catalogoSeed from "../__fixtures__/catalogo-seed.json";
 import caso1 from "../__fixtures__/caso1-ampliacao-growatt-hypontech.json";
 import caso2 from "../__fixtures__/caso2-ampliacao-tres-solis.json";
-import { assinaturaEntradaCalculo, entradaCalculoSchema, resultadoCalculoSchema } from "../calculo";
+import { REGRAS_PADRAO, assinaturaEntradaCalculo, entradaCalculoSchema, resultadoCalculoSchema } from "../calculo";
+import { hashEntrada, montarEntradaCalculo } from "../chamarMotor";
 import { inversorDaLinha, moduloDaLinha } from "../equipamentos";
 import { assinaturaDocumentoPrancha, codificarFaltas, decodificarFaltas, documentoPranchaSchema, montarDocumento, nomeArquivoRevisao } from "../prancha";
 import { dadosProjetoSchema } from "../schema";
@@ -52,6 +53,18 @@ describe("contrato com o motor Python", () => {
     ["caso2", caso2],
   ])("entrada do %s é válida no Zod", (_nome, dados) => {
     expect(entradaCalculoSchema.safeParse({ dados, equipamentos: catalogoEntrada }).success).toBe(true);
+  });
+
+  it("regras da proteção por string: padrão conservador quando faltam, e entram no hash", () => {
+    const dados = dadosProjetoSchema.parse(caso2);
+    const semRegras = entradaCalculoSchema.parse({ dados, equipamentos: catalogoEntrada });
+    expect(semRegras.regras).toEqual({ protecaoStringCriterio: "isc_max", protecaoStringPolos: "ambos" });
+    expect(dados.inversores[0].cabos.ccJuncaoMm2).toBeNull();
+    const catalogo = { modulos: catalogoEntrada.modulos, inversores: catalogoEntrada.inversores } as Parameters<typeof montarEntradaCalculo>[1];
+    const padrao = montarEntradaCalculo(dados, catalogo, REGRAS_PADRAO);
+    const stc = montarEntradaCalculo(dados, catalogo, { ...REGRAS_PADRAO, protecaoStringCriterio: "isc_stc" });
+    expect(hashEntrada(padrao)).not.toBe(hashEntrada(stc));
+    expect(entradaCalculoSchema.safeParse({ ...padrao, regras: { protecaoStringPolos: "negativo" } }).success).toBe(false);
   });
 
   it.each(["caso1", "caso2"])("saída de referência do %s segue resultadoCalculoSchema", (caso) => {

@@ -6,7 +6,7 @@ import { hashEntrada, montarEntradaCalculo } from "@/lib/projetoFv/chamarMotor";
 import { lerDadosProjeto } from "@/lib/projetoFv/schema";
 import { sateliteDisponivel } from "@/lib/projetoFv/croquiServidor";
 import { lerConfigImportacaoIa } from "@/lib/projetoFv/ia/servidor";
-import { carregarCatalogo, carregarKitProtecoes, usuarioAtual } from "@/lib/projetoFv/servidor";
+import { carregarCatalogo, carregarKitProtecoes, carregarRegrasCalculo, usuarioAtual } from "@/lib/projetoFv/servidor";
 import { EditorProjeto } from "../_components/EditorProjeto";
 
 export const metadata = { title: "Projeto FV" };
@@ -16,7 +16,7 @@ export default async function ProjetoPage({ params }: { params: Promise<{ id: st
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const { supabase } = await usuarioAtual();
 
-  const [{ data: projeto }, catalogo, { data: revisoes }, kitProtecoes, configIa] = await Promise.all([
+  const [{ data: projeto }, catalogo, { data: revisoes }, kitProtecoes, configIa, regrasCalculo] = await Promise.all([
     supabase
       .from("pv_projetos")
       .select("id, codigo, client_id, proposal_id, status, dados, ultima_verificacao, updated_at, clients(nome_razao_social)")
@@ -30,6 +30,7 @@ export default async function ProjetoPage({ params }: { params: Promise<{ id: st
       .order("revisao", { ascending: false }),
     carregarKitProtecoes(supabase),
     lerConfigImportacaoIa(supabase),
+    carregarRegrasCalculo(supabase),
   ]);
   if (!projeto) notFound();
 
@@ -37,7 +38,7 @@ export default async function ProjetoPage({ params }: { params: Promise<{ id: st
   const verificacao = lerUltimaVerificacao(projeto.ultima_verificacao);
   // Em dia = feita com estes mesmos dados e a ficha atual dos equipamentos usados.
   const verificacaoEmDia =
-    verificacao != null && problemas.length === 0 && verificacao.entradaSha256 === hashEntrada(montarEntradaCalculo(dados, catalogo));
+    verificacao != null && problemas.length === 0 && verificacao.entradaSha256 === hashEntrada(montarEntradaCalculo(dados, catalogo, regrasCalculo.regras));
   const cliente = (Array.isArray(projeto.clients) ? projeto.clients[0] : projeto.clients) as { nome_razao_social: string } | null;
 
   return (

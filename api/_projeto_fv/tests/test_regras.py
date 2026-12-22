@@ -264,15 +264,59 @@ def test_duas_strings_em_paralelo_dispensam_protecao_por_string(caso2):
     equipamento(caso2, "inversores", ID_SOLIS10)["mppts"][0]["iscMaxA"] = 40
     equipamento(caso2, "inversores", ID_SOLIS10)["mppts"][0]["imaxA"] = 40
     r = rodar(caso2)
-    # 2 × Isc 14,2 A × 1,25 = 35,5 A → 40 A. Corrente reversa (2 − 1) × 14,2 = 14,2 A ≤ fusível de 30 A:
-    # sem proteção por string, e o disjuntor do MPPT não fica limitado pelo fusível.
+    # 2 × Isc 14,2 A × 1,25 = 35,5 A → 40 A. Corrente reversa (2 − 1) × 1,25 × 14,2 = 17,75 A ≤ fusível
+    # de 30 A: sem proteção por string, e o disjuntor do MPPT não fica limitado pelo fusível.
     v = [v for v in r["verificacoes"] if v["codigo"] == "disjuntor_cc" and v["alvo"] == "INV-3"]
     assert [x["status"] for x in v] == ["ok"] and "40 A" in v[0]["mensagem"]
     assert status_de(r, "protecao_string", "INV-3 MPPT1") == {"ok"}
     assert "não obrigatória" in mensagens(r, "protecao_string")
     assert r["inversores"][2]["protecoes"]["protecaoStringA"]["adotado"] is None
     ps = r["inversores"][2]["mppts"][0]["protecaoString"]
-    assert ps["obrigatoria"] is False and ps["correnteReversaA"] == 14.2
+    assert ps["obrigatoria"] is False and ps["correnteReversaA"] == 17.75 and ps["fatorIsc"] == 1.25
+    # Cabo depois da junção: 6 mm² (Iz 54 A) ≥ 40 A.
+    assert r["inversores"][2]["cabos"]["ccJuncaoMm2"]["adotado"] == 6
+    assert status_de(r, "cabo_cc_juncao", "INV-3") == {"ok"}
+
+
+def _dois_dah_fusivel_15(caso2, criterio):
+    """2 strings DAH (Isc 14,2 A) com fusível máximo de 15 A: a regra configurável decide."""
+    caso2["regras"] = {"protecaoStringCriterio": criterio}
+    equipamento(caso2, "modulos", ID_DAH585)["fusivelMaxA"] = 15
+    return _duas_strings_dah(caso2)
+
+
+def _duas_strings_dah(caso2):
+    inv = caso2["dados"]["inversores"][2]
+    inv["mppts"][0]["strings"].append({"id": "str-x", "moduloId": ID_DAH585, "modulosEmSerie": 10})
+    inv["protecoes"]["disjuntorCcA"] = None
+    equipamento(caso2, "inversores", ID_SOLIS10)["mppts"][0]["iscMaxA"] = 40
+    equipamento(caso2, "inversores", ID_SOLIS10)["mppts"][0]["imaxA"] = 40
+    return rodar(caso2)
+
+
+def test_criterio_isc_max_e_o_padrao_e_e_conservador(caso2):
+    # (2 − 1) × 1,25 × 14,2 = 17,75 A > 15 A: obrigatória. Mas 1,5 × Isc = 21,3 A > fusível de 15 A:
+    # nenhum dispositivo cabe (ERRO), como manda a regra.
+    r = _dois_dah_fusivel_15(caso2, "isc_max")
+    assert r["inversores"][2]["mppts"][0]["protecaoString"]["obrigatoria"] is True
+    assert status_de(r, "protecao_string", "INV-3 MPPT1") == {"erro"}
+    assert "(2 − 1) × 1,25 × Isc = 17,75 A > fusível" in mensagens(r, "protecao_string")
+
+
+def test_criterio_isc_stc_configuravel(caso2):
+    # (2 − 1) × 14,2 = 14,2 A ≤ 15 A: não obrigatória.
+    r = _dois_dah_fusivel_15(caso2, "isc_stc")
+    ps = r["inversores"][2]["mppts"][0]["protecaoString"]
+    assert ps["obrigatoria"] is False and ps["correnteReversaA"] == 14.2 and ps["fatorIsc"] == 1
+    assert status_de(r, "protecao_string", "INV-3 MPPT1") == {"ok"}
+    assert "(2 − 1) × Isc = 14,20 A" in mensagens(r, "protecao_string")
+
+
+def test_sem_regras_na_entrada_usa_o_padrao_conservador(caso2):
+    caso2.pop("regras", None)
+    r = _duas_strings_dah(caso2)
+    assert r["inversores"][2]["mppts"][0]["protecaoString"]["fatorIsc"] == 1.25
+    assert r["inversores"][2]["mppts"][0]["protecaoString"]["polos"] == "ambos"
 
 
 def _tres_jinko(caso1, informado=None):
@@ -291,14 +335,34 @@ def _tres_jinko(caso1, informado=None):
 
 def test_tres_strings_jinko_exigem_protecao_por_string(caso1):
     r = _tres_jinko(caso1)
-    # (3 − 1) × 14,15 = 28,3 A > 25 A: obrigatória; 21,23 < In < 33,96 e ≤ 25 → 25 A.
+    # (3 − 1) × 1,25 × 14,15 = 35,38 A > 25 A: obrigatória; 21,23 < In < 33,96 e ≤ 25 → 25 A, nos dois polos.
     p = r["inversores"][0]["protecoes"]["protecaoStringA"]
     assert p["sugerido"] == 25 and p["adotado"] == 25
     assert status_de(r, "protecao_string", "INV-1 MPPT2") == {"ok"}
-    assert "28,30 A > fusível máximo do módulo (25 A): proteção por string obrigatória" in mensagens(r, "protecao_string")
+    assert "35,38 A > fusível máximo do módulo (25 A): proteção por string obrigatória" in mensagens(r, "protecao_string")
+    assert "nos polos + e −" in mensagens(r, "protecao_string")
     # Disjuntor do MPPT: 1,25 × 3 × 14,15 = 53,06 A → 63 A, sem o limite do fusível.
     assert r["inversores"][0]["protecoes"]["disjuntorCcA"]["adotado"] == 63
     assert status_de(r, "disjuntor_cc", "INV-1") == {"ok"}
+    # Cabo depois da junção: 6 mm² tem Iz 54 A < 63 A → o cálculo sugere 10 mm² (Iz 75 A).
+    cj = r["inversores"][0]["cabos"]["ccJuncaoMm2"]
+    assert cj["sugerido"] == 10 and cj["adotado"] == 10
+    assert status_de(r, "cabo_cc_juncao", "INV-1") == {"ok"}
+    # Inversores sem strings em paralelo não têm esse trecho.
+    assert "ccJuncaoMm2" not in r["inversores"][1]["cabos"]
+
+
+def test_polo_positivo_so_quando_configurado(caso1):
+    caso1["regras"] = {"protecaoStringPolos": "positivo"}
+    r = _tres_jinko(caso1)
+    assert "no polo +" in mensagens(r, "protecao_string") and "polos + e −" not in mensagens(r, "protecao_string")
+
+
+def test_cabo_depois_da_juncao_menor_que_o_disjuntor_e_erro(caso1):
+    caso1["dados"]["inversores"][0]["cabos"]["ccJuncaoMm2"] = 6
+    r = _tres_jinko(caso1)
+    assert status_de(r, "cabo_cc_juncao", "INV-1") == {"erro"}
+    assert "disjuntor CC de 63 A maior que a Iz de 54 A do cabo de 6 mm²" in mensagens(r, "cabo_cc_juncao")
 
 
 @pytest.mark.parametrize("valor", [20, 32])

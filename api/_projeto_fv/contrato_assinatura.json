@@ -29,6 +29,7 @@
  "dados.inversores: array",
  "dados.inversores[].cabos.caInversorQdcaMm2: number|null",
  "dados.inversores[].cabos.caQdcaQdgMm2: number|null",
+ "dados.inversores[].cabos.ccJuncaoMm2: number|null?",
  "dados.inversores[].cabos.ccMm2: number|null",
  "dados.inversores[].cabos.peMm2: number|null",
  "dados.inversores[].cabos: object",
@@ -190,5 +191,8 @@
  "equipamentos.modulos[].vmpV: number|null",
  "equipamentos.modulos[].vocV: number|null",
  "equipamentos.modulos[]: object",
- "equipamentos: object"
+ "equipamentos: object",
+ "regras.protecaoStringCriterio: enum(isc_max|isc_stc)?",
+ "regras.protecaoStringPolos: enum(ambos|positivo)?",
+ "regras: object?"
 ]

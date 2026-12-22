@@ -99,11 +99,16 @@ def _extra_fusivel(inv: InversorV) -> float:
     return 5.0 if inv.f_strings else 0.0
 
 
+def _extra_fusivel_base(inv: InversorV) -> float:
+    """Altura a mais abaixo das strings para o fusível do polo − (dois polos)."""
+    return 5.0 if inv.f_dois_polos else 0.0
+
+
 def _altura_necessaria(inv: InversorV, passo_max: float = PASSO_MAX, altura_mod: float = ALTURA_MOD) -> float:
     k = len(inv.circuitos)
     n = max(s.n for s in inv.strings)
     pilha = (n - 1) * passo_max + altura_mod
-    return 12 + pilha + _extra_topo(k) + _extra_fusivel(inv) + 2.4 + 5.2
+    return 12 + pilha + _extra_topo(k) + _extra_fusivel(inv) + _extra_fusivel_base(inv) + 2.4 + 5.2
 
 
 def _geometria_pilha(n_max: int, disponivel: float, passo_max: float = PASSO_MAX,
@@ -207,7 +212,7 @@ def linha_inversor(d: D, m: Modelo, inv: InversorV, r: float, H: float) -> None:
     lanes = [166.0 - passo_lane * i for i in range(k)]
 
     tag_y = r + H - 5.2
-    yb = r + 12
+    yb = r + 12 + _extra_fusivel_base(inv)
     ext_f = _extra_fusivel(inv)
     yt_max = tag_y - 2.4 - _extra_topo(k) - ext_f
     n_max = max(s.n for s in inv.strings)
@@ -244,9 +249,13 @@ def linha_inversor(d: D, m: Modelo, inv: InversorV, r: float, H: float) -> None:
                 d.dot(cx, topo, C_DCP, 0.55)
                 d.dot(cx, base, C_DCN, 0.55)
             if c.f:
-                # Proteção da string antes da união com as outras do MPPT.
+                # Proteção da string antes da união com as outras do MPPT (no + e, em
+                # arranjo não aterrado, também no −).
                 d.fuse(cx, yt + 1.0, C_DCP)
-                d.text(cx + 1.2, yt + 1.7, c.f[j], 1.6, "FB", C_INK)
+                d.text(cx + 1.2, yt + 1.7, c.f[j] + ("+" if c.f_dois_polos else ""), 1.6, "FB", C_INK)
+                if c.f_dois_polos:
+                    d.fuse(cx, fundo - 1.0 - 3.4, C_DCN)
+                    d.text(cx + 1.2, fundo - 3.6, c.f[j] + "−", 1.6, "FB", C_INK)
         watt = f"{inteiro_ou(c.strings[0].modulo.pmax_w)} W"
         linhas = [(t[0], t[1], t[2] or inv.cor) if isinstance(t, tuple) else (t, "F", C_INK) for t in _textos_grupo(c, watt)]
         # Um só tamanho para o bloco: o da linha que mais precisa reduzir.
@@ -315,8 +324,8 @@ def _resto_da_linha(d: D, m: Modelo, inv: InversorV, r: float, H: float, k: int,
         (f"STRING BOX CC-{inv.numero}{m.sufixo(inv, feminino=True)}", "FB", C_INK),
         f"{faixa_numeros(inv.q_sb)}: disj. CC bipolar {iu(inv.prot('disjuntorCcA'), 'A')} – {iu(inv.prot('disjuntorCcVcc'), 'Vcc')}",
         _desc_dps_cc(inv),
-    ] + ([f"{faixa_numeros(inv.f_strings)} (nas strings): fusível gPV {iu(inv.prot('protecaoStringA'), 'A')} – "
-          f"{iu(inv.prot('disjuntorCcVcc'), 'Vcc')}"] if inv.f_strings else [])
+    ] + ([f"{inv.f_txt} (nas strings{', polos + e −' if inv.f_dois_polos else ''}): fusível gPV "
+          f"{iu(inv.prot('protecaoStringA'), 'A')} – {iu(inv.prot('disjuntorCcVcc'), 'Vcc')}"] if inv.f_strings else [])
     d.lines(SB_X0, r + 92.3, sb_linhas, 2.15, 2.8, maxw=INV_X - SB_X0 - 3)
 
     # ---------------- INVERSOR ----------------
@@ -370,6 +379,9 @@ def _resto_da_linha(d: D, m: Modelo, inv: InversorV, r: float, H: float, k: int,
     # ---------------- identificação da linha ----------------
     largura = d.tag(32, tag_y, m.titulo_arranjo(inv), inv.cor, 2.5, 1.2)
     cc = mm2(inv.cabo("ccMm2"))
+    ccj = inv.cabo("ccJuncaoMm2")
+    if inv.tem_juncao and ccj is not None and ccj != inv.cabo("ccMm2"):
+        cc += f" (da junção ao inversor: {mm2(ccj)})"
     if m.ampliacao and inv.existente:
         sub = f"em operação – sem alteração  ·  cabo solar Cu estanhado {cc} – 1,8 kVcc"
     elif m.ampliacao:

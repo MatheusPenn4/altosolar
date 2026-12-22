@@ -125,6 +125,9 @@ class CabosInversor(_Modelo):
     ca_inversor_qdca_mm2: NumPos
     ca_qdca_qdg_mm2: NumPos
     pe_mm2: NumPos
+    # Strings em paralelo: cabo CC da junção das strings até o inversor
+    # (protegido pelo disjuntor CC do MPPT). Em branco = sugerido pelo cálculo.
+    cc_juncao_mm2: NumPos = None
 
 
 class Distancias(_Modelo):
@@ -321,9 +324,24 @@ class Equipamentos(_Modelo):
     inversores: list[Inversor]
 
 
+# Regras de cálculo ajustáveis pelo responsável técnico (Configurações → Projeto FV).
+# O padrão é o lado conservador.
+CriterioProtecaoString = Literal["isc_max", "isc_stc"]
+PolosProtecaoString = Literal["ambos", "positivo"]
+
+
+class RegrasCalculo(_Modelo):
+    # Corrente que decide se a proteção por string é obrigatória:
+    # (Sp − 1) × 1,25 × Isc ("isc_max") ou (Sp − 1) × Isc STC ("isc_stc").
+    protecao_string_criterio: CriterioProtecaoString = "isc_max"
+    # Fusível de string nos dois polos (arranjo não aterrado) ou só no +.
+    protecao_string_polos: PolosProtecaoString = "ambos"
+
+
 class EntradaCalculo(_Modelo):
     dados: DadosProjeto
     equipamentos: Equipamentos
+    regras: RegrasCalculo = Field(default_factory=RegrasCalculo)
 
 
 # ---------------------------------------------------------------------------

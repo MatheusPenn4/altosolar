@@ -14,12 +14,28 @@ import { z } from "zod";
 import { inversorSchema, moduloSchema } from "./equipamentos";
 import { dadosProjetoSchema, ISOLACOES_CA } from "./schema";
 
+/**
+ * Regras ajustáveis pelo responsável técnico (Configurações → Projeto FV,
+ * colunas de `pv_configuracoes`). O padrão é o lado conservador.
+ */
+export const CRITERIOS_PROTECAO_STRING = ["isc_max", "isc_stc"] as const;
+export const POLOS_PROTECAO_STRING = ["ambos", "positivo"] as const;
+export const regrasCalculoSchema = z.object({
+  /** (Sp − 1) × 1,25 × Isc ("isc_max") ou (Sp − 1) × Isc STC ("isc_stc") > fusível do módulo → obrigatória. */
+  protecaoStringCriterio: z.enum(CRITERIOS_PROTECAO_STRING).default("isc_max"),
+  /** Fusível de string nos dois polos (arranjo não aterrado) ou só no +. */
+  protecaoStringPolos: z.enum(POLOS_PROTECAO_STRING).default("ambos"),
+});
+export type RegrasCalculo = z.infer<typeof regrasCalculoSchema>;
+export const REGRAS_PADRAO: RegrasCalculo = { protecaoStringCriterio: "isc_max", protecaoStringPolos: "ambos" };
+
 export const entradaCalculoSchema = z.object({
   dados: dadosProjetoSchema,
   equipamentos: z.object({
     modulos: z.array(moduloSchema),
     inversores: z.array(inversorSchema),
   }),
+  regras: regrasCalculoSchema.default(REGRAS_PADRAO),
 });
 export type EntradaCalculo = z.infer<typeof entradaCalculoSchema>;
 
@@ -92,6 +108,10 @@ export const mpptCalculadoSchema = z.object({
       minA: num,
       maxA: num,
       obrigatoria: z.boolean(),
+      /** Fator sobre o Isc na corrente reversa: 1,25 (Isc máx.) ou 1 (Isc STC). Motor 1.4.0+. */
+      fatorIsc: num.optional(),
+      /** "ambos" ou "positivo". Motor 1.4.0+. */
+      polos: z.enum(POLOS_PROTECAO_STRING).optional(),
     })
     .optional(),
 });
@@ -137,6 +157,8 @@ export const inversorCalculadoSchema = z.object({
     caInversorQdcaMm2: valorAdotadoSchema,
     caQdcaQdgMm2: valorAdotadoSchema,
     peMm2: valorAdotadoSchema,
+    /** Só com strings em paralelo (motor 1.4.0+). */
+    ccJuncaoMm2: valorAdotadoSchema.optional(),
   }),
 });
 export type InversorCalculado = z.infer<typeof inversorCalculadoSchema>;

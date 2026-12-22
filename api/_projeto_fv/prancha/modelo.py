@@ -141,6 +141,8 @@ class CircuitoV:
     q: str
     # Proteção por string (FS1, FS2…), uma por string, quando obrigatória ou informada.
     f: list[str] = field(default_factory=list)
+    # Fusível também no polo − (arranjo não aterrado): FS1+ e FS1−.
+    f_dois_polos: bool = False
 
     @property
     def paralelo(self) -> bool:
@@ -174,6 +176,20 @@ class InversorV:
     def f_strings(self) -> list[str]:
         """Proteções por string do inversor (FS1, FS2…), na ordem."""
         return [f for c in self.circuitos for f in c.f]
+
+    @property
+    def f_dois_polos(self) -> bool:
+        return any(c.f_dois_polos for c in self.circuitos if c.f)
+
+    @property
+    def f_txt(self) -> str:
+        """"FS1 a FS3" ou, nos dois polos, "FS1+/− a FS3+/−"."""
+        rot = [f"{f}+/−" for f in self.f_strings] if self.f_dois_polos else self.f_strings
+        return faixa_numeros(rot)
+
+    @property
+    def tem_juncao(self) -> bool:
+        return any(c.paralelo for c in self.circuitos)
 
     @property
     def fases_vivas(self) -> list[str]:
@@ -479,6 +495,7 @@ def montar_modelo(entrada: EntradaCalculo, resultado: dict[str, Any], doc: Docum
             # Proteção por string (NBR 16690): um dispositivo em cada string do paralelo.
             if len(do_mppt) > 1 and (res["protecoes"].get("protecaoStringA") or {}).get("adotado") is not None:
                 circuitos[-1].f = [f"FS{proximo_f + j}" for j in range(len(do_mppt))]
+                circuitos[-1].f_dois_polos = entrada.regras.protecao_string_polos == "ambos"
                 proximo_f += len(do_mppt)
         # MPPTs do equipamento além dos descritos no projeto também ficam sem uso.
         sem_uso += list(range(len(inv.mppts) + 1, len(e.mppts) + 1))
