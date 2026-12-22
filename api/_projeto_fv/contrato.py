@@ -205,7 +205,7 @@ class OrigemProposta(_Modelo):
     itens: list[ItemProposta]
 
 
-ModoCroqui = Literal["desenho", "satelite", "imagem"]
+ModoCroqui = Literal["desenho", "mapa", "satelite", "imagem"]
 RotacaoImagem = Literal[0, 90, 180, 270]
 ZOOM_MIN, ZOOM_MAX, ZOOM_PADRAO = 14, 18, 16
 Zoom = Annotated[int, Field(ge=ZOOM_MIN, le=ZOOM_MAX)]
@@ -437,7 +437,7 @@ class CroquiPrancha(_Modelo):
     zoom: Zoom
     # Modo desenho: vias da Overpass; None = não foi possível carregar.
     vias: Optional[list[ViaCroqui]]
-    # Modos satélite e imagem: a imagem em base64.
+    # Modos mapa, satélite e imagem: a imagem em base64.
     imagem_base64: Optional[str]
     imagem_tipo: Optional[Literal["image/png", "image/jpeg"]]
     # Modo imagem: giro confirmado pelo usuário (None = não confirmado).

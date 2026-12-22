@@ -7,7 +7,7 @@
  * Espelho de `api/_projeto_fv/prancha/secoes/croqui.py`.
  */
 import type { ViaCroqui } from "./prancha";
-import { ZOOM_MAX, ZOOM_MIN } from "./schema";
+import { ZOOM_MAX, ZOOM_MIN, ZOOM_PADRAO } from "./schema";
 
 export const CROQUI_LARGURA_MM = 133;
 export const CROQUI_ALTURA_MM = 116;
@@ -15,10 +15,10 @@ export const PX_POR_MM = 4;
 export const MAPA_LARGURA_PX = CROQUI_LARGURA_MM * PX_POR_MM;
 export const MAPA_ALTURA_PX = CROQUI_ALTURA_MM * PX_POR_MM;
 
-/** Raio mínimo da consulta ao OpenStreetMap (padrão do plano: 1,5 km). */
-export const RAIO_PADRAO_M = 1500;
 export const CREDITO_OSM = "© colaboradores do OpenStreetMap";
 export const CREDITO_GOOGLE = "Imagem: Google";
+/** Exigido pela Geoapify no plano gratuito. */
+export const CREDITO_MAPA_ESTATICO = "Powered by Geoapify | © OpenMapTiles © OpenStreetMap contributors";
 
 const RAIO_TERRA = 6378137;
 const M_POR_PX_Z0 = (2 * Math.PI * RAIO_TERRA) / 256;
@@ -45,9 +45,19 @@ export function raioNecessarioM(zoom: number, lat: number): number {
   return Math.ceil(m / 100) * 100;
 }
 
-/** Raio da consulta: o padrão de 1,5 km ou mais, se o zoom pedir área maior. */
+/** Raio da consulta: no mínimo o do zoom padrão (~900 m em Cuiabá), para uma busca servir aos zooms 16, 17 e 18. */
 export function raioConsultaM(zoom: number, lat: number): number {
-  return Math.max(RAIO_PADRAO_M, raioNecessarioM(zoom, lat));
+  return raioNecessarioM(Math.min(zoom, ZOOM_PADRAO), lat);
+}
+
+/** Cantos (graus) da área que a tela e a prancha mostram, com o ponto no centro. */
+export function cantosDoMapa(lat: number, lon: number, zoom: number): { sul: number; oeste: number; norte: number; leste: number } {
+  const [x, y] = mercator(lat, lon);
+  const mx = (CROQUI_LARGURA_MM / 2) * mPorMm(zoom);
+  const my = (CROQUI_ALTURA_MM / 2) * mPorMm(zoom);
+  const [sul, oeste] = mercatorInverso(x - mx, y - my);
+  const [norte, leste] = mercatorInverso(x + mx, y + my);
+  return { sul, oeste, norte, leste };
 }
 
 export function zoomValido(z: unknown): number | null {
@@ -71,13 +81,39 @@ const CLASSES_VIA = [
 ];
 const CLASSES_AGUA: Record<string, string> = { river: "rio", stream: "corrego", canal: "canal" };
 
+/** Classes aceitas nas vias já convertidas (highway=* ou curso d'água). */
+export function classeValida(classe: string): boolean {
+  return CLASSES_VIA.includes(classeBase(classe)) || Object.values(CLASSES_AGUA).includes(classe);
+}
+
+/** Retângulo (graus) que contém o círculo de raio `raioM`. */
+export function caixaDoRaio(lat: number, lon: number, raioM: number): { sul: number; oeste: number; norte: number; leste: number } {
+  const dLat = raioM / 110_574;
+  const dLon = raioM / (111_320 * Math.cos((lat * Math.PI) / 180));
+  return { sul: lat - dLat, oeste: lon - dLon, norte: lat + dLat, leste: lon + dLon };
+}
+
+/** Só vias e cursos d'água da caixa: etiquetas e geometria, sem os nós. A caixa é mais leve que `around`. */
 export function consultaOverpass(lat: number, lon: number, raioM: number): string {
-  const p = `${raioM},${lat.toFixed(6)},${lon.toFixed(6)}`;
+  const c = caixaDoRaio(lat, lon, raioM);
+  const caixa = [c.sul, c.oeste, c.norte, c.leste].map((v) => v.toFixed(6)).join(",");
   return (
-    `[out:json][timeout:50];(` +
-    `way(around:${p})["highway"~"^(${CLASSES_VIA.join("|")})(_link)?$"];` +
-    `way(around:${p})["waterway"~"^(${Object.keys(CLASSES_AGUA).join("|")})$"];` +
+    `[out:json][timeout:25][bbox:${caixa}];(` +
+    `way["highway"~"^(${CLASSES_VIA.join("|")})(_link)?$"];` +
+    `way["waterway"~"^(${Object.keys(CLASSES_AGUA).join("|")})$"];` +
     `);out tags geom;`
+  );
+}
+
+/** Corta as vias na área consultada: uma rodovia longa não precisa ir inteira para o cache. */
+export function recortarNoRaio(vias: ViaCroqui[], lat: number, lon: number, raioM: number): ViaCroqui[] {
+  const c = caixaDoRaio(lat, lon, raioM);
+  return vias.flatMap((v) =>
+    recortarPolilinha(v.pontos as Pt[], c.sul, c.oeste, c.norte, c.leste).map((p) => ({
+      classe: v.classe,
+      nome: v.nome,
+      pontos: p.map(([la, lo]) => [arred(la), arred(lo)]),
+    })),
   );
 }
 

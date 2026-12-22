@@ -22,7 +22,7 @@
  "dados.cargas: object",
  "dados.croqui.imagemPath: string|null?",
  "dados.croqui.imagemRotacao: enum(0|180|270|90)|null?",
- "dados.croqui.modo: enum(desenho|imagem|satelite)?",
+ "dados.croqui.modo: enum(desenho|imagem|mapa|satelite)?",
  "dados.croqui.zoom: integer?",
  "dados.croqui: object?",
  "dados.dataProjeto: string|null",

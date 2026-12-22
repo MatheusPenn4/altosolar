@@ -58,6 +58,7 @@ export function EditorProjeto({
   verificacaoEmDia,
   kitProtecoes,
   sateliteDisponivel,
+  mapaEstaticoDisponivel,
   revisoes,
   importacaoIaDisponivel = false,
 }: {
@@ -72,6 +73,7 @@ export function EditorProjeto({
   kitProtecoes: KitProtecoes | null;
   /** Há chave do Google Maps no servidor (a chave nunca vem para o navegador). */
   sateliteDisponivel: boolean;
+  mapaEstaticoDisponivel: boolean;
   revisoes: RevisaoEmitida[];
   /** "Importar de PDF" ligado em Configurações → Projeto FV e chave da Anthropic no servidor. */
   importacaoIaDisponivel?: boolean;
@@ -371,6 +373,7 @@ export function EditorProjeto({
               {...props}
               projetoId={projeto.id}
               sateliteDisponivel={sateliteDisponivel}
+              mapaEstaticoDisponivel={mapaEstaticoDisponivel}
               somenteLeitura={somenteLeitura || bloqueadoPorLeitura}
               contornos={contornos}
             />

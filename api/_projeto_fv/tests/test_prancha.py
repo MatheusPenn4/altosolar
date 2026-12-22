@@ -474,7 +474,9 @@ def test_nome_repetido_so_longe_do_primeiro():
     ("croqui", "falta"),
     [
         (None, "Croqui: mapa não carregado"),
-        ({"modo": "desenho", "zoom": 16, "vias": None, "imagemBase64": None, "imagemTipo": None, "imagemRotacao": None, "credito": None}, "Croqui: vias do OpenStreetMap"),
+        ({"modo": "desenho", "zoom": 16, "vias": None, "imagemBase64": None, "imagemTipo": None, "imagemRotacao": None, "credito": None}, "Croqui: vias não carregadas – busque de novo, use mapa estático ou envie imagem própria"),
+        ({"modo": "desenho", "zoom": 16, "vias": [], "imagemBase64": None, "imagemTipo": None, "imagemRotacao": None, "credito": None}, "Croqui: nenhuma via mapeada"),
+        ({"modo": "mapa", "zoom": 16, "vias": None, "imagemBase64": None, "imagemTipo": None, "imagemRotacao": None, "credito": None}, "Croqui: mapa estático não carregado"),
         ({"modo": "imagem", "zoom": 16, "vias": None, "imagemBase64": None, "imagemTipo": None, "imagemRotacao": None, "credito": None}, "Croqui: envie a imagem"),
         ({"modo": "satelite", "zoom": 16, "vias": None, "imagemBase64": "bmFvLWUtaW1hZ2Vt", "imagemTipo": "image/png", "imagemRotacao": None, "credito": None}, "Croqui: imagem de satélite"),
     ],
@@ -484,11 +486,21 @@ def test_croqui_sem_mapa_trava_a_emissao(croqui, falta):
     assert any(f.startswith(falta) for f in p.faltas_emissao), p.faltas_emissao
 
 
-def test_croqui_sem_vias_mapeadas_nao_trava():
-    """Área sem nenhuma via no OpenStreetMap: a prancha sai com o ponto e o aviso; a tela sugere satélite ou imagem."""
+def test_croqui_sem_vias_mapeadas_trava_a_emissao_mas_a_previa_sai():
+    """Área sem nenhuma via no OpenStreetMap: a prévia sai com o ponto e o aviso; a emissão fica travada."""
     p = _croqui({"modo": "desenho", "zoom": 16, "vias": [], "imagemBase64": None, "imagemTipo": None, "imagemRotacao": None, "credito": "© colaboradores do OpenStreetMap"})
-    assert p.faltas_emissao == []
+    assert len(p.faltas_emissao) == 1
     assert "Nenhuma via mapeada no OpenStreetMap nesta área" in _textos_croqui(p)
+
+
+def test_croqui_mapa_estatico():
+    credito = "Powered by Geoapify | © OpenMapTiles © OpenStreetMap contributors"
+    p = _croqui({"modo": "mapa", "zoom": 16, "vias": None, "imagemBase64": _png(), "imagemTipo": "image/png", "imagemRotacao": None, "credito": credito})
+    assert p.faltas_emissao == []
+    textos = _textos_croqui(p)
+    assert credito in textos
+    assert any(t.startswith("UC ") for t in textos)  # marcador
+    assert "sem escala" in textos  # a escala exata da imagem do provedor não é garantida
 
 
 def test_croqui_satelite_e_imagem_propria():

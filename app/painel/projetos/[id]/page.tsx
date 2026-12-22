@@ -4,7 +4,7 @@ import { ArrowLeft } from "lucide-react";
 import { lerUltimaVerificacao } from "@/lib/projetoFv/calculo";
 import { hashEntrada, montarEntradaCalculo } from "@/lib/projetoFv/chamarMotor";
 import { lerDadosProjeto } from "@/lib/projetoFv/schema";
-import { sateliteDisponivel } from "@/lib/projetoFv/croquiServidor";
+import { mapaEstaticoDisponivel, sateliteDisponivel } from "@/lib/projetoFv/croquiServidor";
 import { lerConfigImportacaoIa } from "@/lib/projetoFv/ia/servidor";
 import { carregarCatalogo, carregarKitProtecoes, carregarRegrasCalculo, usuarioAtual } from "@/lib/projetoFv/servidor";
 import { EditorProjeto } from "../_components/EditorProjeto";
@@ -63,6 +63,7 @@ export default async function ProjetoPage({ params }: { params: Promise<{ id: st
         verificacaoEmDia={verificacaoEmDia}
         kitProtecoes={kitProtecoes}
         sateliteDisponivel={sateliteDisponivel()}
+        mapaEstaticoDisponivel={mapaEstaticoDisponivel()}
         importacaoIaDisponivel={configIa.disponivel}
         revisoes={(revisoes ?? []).map((r) => {
           const perfil = (Array.isArray(r.profiles) ? r.profiles[0] : r.profiles) as { nome: string } | null;
