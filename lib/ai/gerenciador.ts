@@ -69,6 +69,8 @@ export async function analisarDocumento<T>(opts: OpcoesAnaliseDocumento<T>): Pro
   let ultimaConfigTentada: ConfiguracaoProvedorResolvida | null = null;
   let providersTentados = 0;
 
+  const totalConfigs = Math.min(opts.configuracoes.length, maxFallbacks);
+
   for (const config of opts.configuracoes) {
     if (providersTentados >= maxFallbacks) break;
     if (Date.now() >= opts.prazoFinalMs) break;
@@ -156,7 +158,13 @@ export async function analisarDocumento<T>(opts: OpcoesAnaliseDocumento<T>): Pro
           };
         }
 
-        if (erro.categoria === "credencial" || erro.categoria === "quota") {
+        if (erro.categoria === "transitorio" && erro.codigoHttp == null && providersTentados < totalConfigs) {
+          // Travou até o tempo limite (ou caiu a conexão): repetir o mesmo modelo gastaria o tempo da rota
+          // que a próxima integração precisa para responder.
+          break;
+        }
+
+        if (erro.categoria === "credencial" || erro.categoria === "quota" || erro.categoria === "modelo_indisponivel") {
           // Sem valor em repetir na mesma config: chave inválida não fica
           // válida numa segunda tentativa, e cota esgotada não libera em
           // 600ms. Cai direto para a próxima config, sem esperar.

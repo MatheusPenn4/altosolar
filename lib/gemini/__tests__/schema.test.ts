@@ -10,6 +10,20 @@ describe("orcamentoExtraidoSchema — fixture BelEnergy", () => {
     expect(resultado.success).toBe(true);
   });
 
+  it("campo opcional omitido pelo modelo vale null, sem recusar a leitura", () => {
+    const item = { descricao: "Módulo 585 W", quantidade: 10, confianca: 0.9 };
+    const r = orcamentoExtraidoSchema.safeParse({
+      potenciaWp: 5850,
+      itens: [item],
+      valores: fixtureBelEnergy.valores,
+      observacoes: [],
+      alertas: [],
+    });
+    expect(r.success).toBe(true);
+    expect(r.data?.validade).toBeNull();
+    expect(r.data?.itens[0].codigo).toBeNull();
+  });
+
   it("rejeita quando falta um campo obrigatório", () => {
     // eslint-disable-next-line @typescript-eslint/no-unused-vars -- descartado propositalmente para testar a ausência do campo
     const { valores, ...semValores } = fixtureBelEnergy;

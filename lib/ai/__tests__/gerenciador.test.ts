@@ -255,3 +255,37 @@ describe("analisarDocumento — parsing", () => {
     expect(resultado.sucesso).toBe(false);
   });
 });
+
+describe("analisarDocumento — Gemini sobrecarregado (produção, 22/12/2026)", () => {
+  const travou = falha(new Error("This operation was aborted"));
+
+  it("chamada que trava até o tempo limite passa para a próxima integração, sem repetir o mesmo modelo", async () => {
+    const { opcoes, registros } = opcoesBase({ maxTentativasPorProvider: 3 });
+    opcoes.configuracoes = [config("1", 1), config("2", 2)];
+    const primeira = adaptadorComRoteiro(travou);
+    const segunda = adaptadorComRoteiro(ok);
+    let chamadas = 0;
+    opcoes.obterAdaptador = () => (chamadas++ === 0 ? primeira : segunda);
+    const resultado = await analisarDocumento(opcoes);
+    expect(resultado.sucesso).toBe(true);
+    expect(registros.map((r) => r.config.id)).toEqual(["1", "2"]);
+  });
+
+  it("sem outra integração, repete o mesmo modelo e explica o motivo", async () => {
+    const { opcoes, registros } = opcoesBase();
+    opcoes.configuracoes = [config("1", 1)];
+    opcoes.obterAdaptador = () => adaptadorComRoteiro(travou);
+    const resultado = await analisarDocumento(opcoes);
+    expect(registros).toHaveLength(2);
+    expect(resultado.erroUsuario).toMatch(/sobrecarregada/);
+  });
+
+  it("modelo desativado não é repetido e passa para a próxima", async () => {
+    const { opcoes, registros } = opcoesBase();
+    opcoes.configuracoes = [config("1", 1), config("2", 2)];
+    const adaptador = adaptadorComRoteiro(falha(new ApiError({ message: "no longer available", status: 404 })), ok);
+    opcoes.obterAdaptador = () => adaptador;
+    expect((await analisarDocumento(opcoes)).sucesso).toBe(true);
+    expect(registros).toHaveLength(2);
+  });
+});
