@@ -17,6 +17,7 @@ from typing import Optional
 
 from prancha.base import Registro
 from prancha.modelo import TRACO, Modelo, nome_inversor, nome_modulo
+from prancha.secoes.croqui import falta_croqui
 
 NOME_REGIAO = {
     "multifilar": "Diagrama multifilar",
@@ -95,6 +96,9 @@ def faltas_explicitas(m: Modelo) -> list[str]:
     loc = dados.localizacao
     if loc.fuso is None or loc.este is None or loc.norte is None:
         faltas.append("Localização: coordenadas UTM do padrão de entrada")
+    falta_mapa = falta_croqui(m)
+    if falta_mapa:
+        faltas.append(f"Croqui: {falta_mapa}")
 
     pd = dados.padrao
     if pd.disjuntor_geral_a is None:

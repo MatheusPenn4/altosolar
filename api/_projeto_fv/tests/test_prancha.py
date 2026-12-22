@@ -241,3 +241,107 @@ def test_isolacao_epr_sai_na_prancha():
     assert "B1, EPR/HEPR 90 °C" in textos
     padrao = " | ".join(t.conteudo for t in _gerar(_completo()).registro.textos())
     assert "PVC 750 V" in padrao and "B1, PVC 70 °C" in padrao
+
+
+# -- croqui de localização ---------------------------------------------------------
+
+
+def _croqui(croqui: dict | None, revisao: str | None = None, entrada: dict | None = None):
+    doc = documento(revisao)
+    doc["croqui"] = croqui
+    return gerar_prancha(EntradaCalculo.model_validate(entrada or TODOS["1inv_2strings_novo"]), DocumentoPrancha.model_validate(doc))
+
+
+def _textos_croqui(p) -> list[str]:
+    return [t.conteudo for t in p.registro.textos() if t.regiao == "croqui"]
+
+
+def _png(largura: int = 40, altura: int = 30) -> str:
+    import base64
+    import io
+
+    from PIL import Image
+
+    buf = io.BytesIO()
+    Image.new("RGB", (largura, altura), (120, 160, 90)).save(buf, "PNG")
+    return base64.b64encode(buf.getvalue()).decode()
+
+
+def test_croqui_desenha_nomes_das_vias_e_credito():
+    from cenarios import croqui_teste
+
+    p = _croqui(croqui_teste(zoom=15))
+    textos = _textos_croqui(p)
+    assert "MT-339" in textos
+    assert "Córrego Fundo" in textos
+    assert "© colaboradores do OpenStreetMap" in textos
+    assert "500 m" in textos  # barra de escala
+    assert any(t.startswith("UC ") for t in textos)
+    assert p.faltas_emissao == []
+    assert sobreposicoes(p.registro) == []
+    assert fora_da_area(p.registro) == []
+
+
+@pytest.mark.parametrize("zoom", [14, 15, 16, 17, 18])
+def test_croqui_em_todos_os_zooms(zoom):
+    from cenarios import croqui_teste
+
+    p = _croqui(croqui_teste(zoom=zoom))
+    assert p.faltas_emissao == []
+    assert fora_da_area(p.registro) == []
+
+
+def test_nome_repetido_so_longe_do_primeiro():
+    from cenarios import _via, croqui_teste
+
+    # rodovia reta que cruza a área inteira (~2,4 km no zoom 15): o nome sai duas vezes, afastado
+    longa = _via("trunk", "BR-070", [(-1400, 300), (1400, 300)])
+    p = _croqui(croqui_teste(zoom=15, vias=[longa]))
+    caixas = [t.caixa for t in p.registro.textos() if t.regiao == "croqui" and t.conteudo == "BR-070"]
+    assert len(caixas) == 2
+    (a, b) = caixas
+    assert abs((a[0] + a[2]) / 2 - (b[0] + b[2]) / 2) > 40
+
+
+@pytest.mark.parametrize(
+    ("croqui", "falta"),
+    [
+        (None, "Croqui: mapa não carregado"),
+        ({"modo": "desenho", "zoom": 16, "vias": None, "imagemBase64": None, "imagemTipo": None, "credito": None}, "Croqui: vias do OpenStreetMap"),
+        ({"modo": "imagem", "zoom": 16, "vias": None, "imagemBase64": None, "imagemTipo": None, "credito": None}, "Croqui: envie a imagem"),
+        ({"modo": "satelite", "zoom": 16, "vias": None, "imagemBase64": "bmFvLWUtaW1hZ2Vt", "imagemTipo": "image/png", "credito": None}, "Croqui: imagem de satélite"),
+    ],
+)
+def test_croqui_sem_mapa_trava_a_emissao(croqui, falta):
+    p = _croqui(croqui)
+    assert any(f.startswith(falta) for f in p.faltas_emissao), p.faltas_emissao
+
+
+def test_croqui_sem_vias_mapeadas_nao_trava():
+    """Área sem nenhuma via no OpenStreetMap: a prancha sai com o ponto e o aviso; a tela sugere satélite ou imagem."""
+    p = _croqui({"modo": "desenho", "zoom": 16, "vias": [], "imagemBase64": None, "imagemTipo": None, "credito": "© colaboradores do OpenStreetMap"})
+    assert p.faltas_emissao == []
+    assert "Nenhuma via mapeada no OpenStreetMap nesta área" in _textos_croqui(p)
+
+
+def test_croqui_satelite_e_imagem_propria():
+    sat = _croqui({"modo": "satelite", "zoom": 17, "vias": None, "imagemBase64": _png(), "imagemTipo": "image/png", "credito": "Imagem: Google"})
+    assert sat.faltas_emissao == []
+    assert "Imagem: Google" in _textos_croqui(sat)
+    assert any(t.startswith("UC ") for t in _textos_croqui(sat))  # marcador por cima do satélite
+    propria = _croqui({"modo": "imagem", "zoom": 16, "vias": None, "imagemBase64": _png(30, 60), "imagemTipo": "image/png", "credito": None})
+    assert propria.faltas_emissao == []
+    textos = _textos_croqui(propria)
+    assert not any(t.startswith("UC ") and "–" not in t for t in textos)  # a imagem do usuário já tem o ponto
+    assert "N" in textos  # norte continua
+
+
+def test_marcador_com_a_ponta_no_ponto():
+    from prancha.secoes.croqui import CX, CY, Projecao
+
+    proj = Projecao(-14.89368, -57.67117, 16)
+    assert proj(-14.89368, -57.67117) == pytest.approx((CX, CY))
+    # 100 m para o norte ficam acima do centro, na escala do zoom
+    x, y = proj(-14.89368 + 100 / 110_574, -57.67117)
+    assert x == pytest.approx(CX)
+    assert y - CY == pytest.approx(100 / proj.m_real_por_mm, rel=0.01)

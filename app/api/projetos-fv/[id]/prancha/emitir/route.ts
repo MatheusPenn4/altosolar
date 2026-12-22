@@ -15,7 +15,8 @@ import { montarCatalogo } from "@/lib/projetoFv/catalogo";
 import { chamarGeradorPrancha, hashEntrada, urlGeradorPrancha } from "@/lib/projetoFv/chamarMotor";
 import { rotuloRevisao } from "@/lib/projetoFv/codigo";
 import { pendenciasDoProjeto } from "@/lib/projetoFv/pendencias";
-import { ErroPrancha, STATUS_ERRO_PRANCHA, alertasDoResultado, montarDocumento } from "@/lib/projetoFv/prancha";
+import { montarDocumentoComCroqui } from "@/lib/projetoFv/croquiServidor";
+import { ErroPrancha, STATUS_ERRO_PRANCHA, alertasDoResultado } from "@/lib/projetoFv/prancha";
 import { carregarProjetoParaCalculo, usuarioAtual } from "@/lib/projetoFv/servidor";
 
 export const runtime = "nodejs";
@@ -57,7 +58,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 
   let prancha;
   try {
-    prancha = await chamarGeradorPrancha(entrada, montarDocumento(projeto.codigo, rotulo, dados), urlGeradorPrancha(request.headers));
+    const documento = await montarDocumentoComCroqui(supabase, id, projeto.codigo, rotulo, dados);
+    prancha = await chamarGeradorPrancha(entrada, documento, urlGeradorPrancha(request.headers));
   } catch (erro) {
     if (erro instanceof ErroPrancha) {
       console.error(`Projeto FV ${id}: emissão não gerada (${erro.tipo}).`);

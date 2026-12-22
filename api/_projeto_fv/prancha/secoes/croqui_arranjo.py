@@ -1,39 +1,16 @@
-"""Croqui de localização (provisório até a Fase 4) e arranjo fotovoltaico em escala."""
+"""Arranjo fotovoltaico em escala."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 
-from reportlab.lib.colors import HexColor, white
+from reportlab.lib.colors import HexColor
 
 from calculo.motor import br
-from prancha.base import C_GRY, C_INK, C_LGR, D
+from prancha.base import C_GRY, C_INK, D
 from prancha.modelo import InversorV, Modelo
 
 VERMELHO = HexColor("#C0392B")
-
-
-def croqui(d: D, m: Modelo) -> None:
-    """Moldura, marcador e dados de localização. O traçado das vias a partir das
-    coordenadas (OpenStreetMap) entra na Fase 4."""
-    d.regiao = "croqui"
-    x0, y0, x1, y1 = 553, 262, 686, 378
-    d.title(553, 384, "CROQUI DE LOCALIZAÇÃO", 3.8, "sem escala")
-    d.rect(x0, y0, x1 - x0, y1 - y0, C_LGR, 0.3, fill=HexColor("#EEF0EA"))
-    x, y = (x0 + x1) / 2, (y0 + y1) / 2 + 14
-    d.circle(x, y + 7.5, 2.4, VERMELHO, 0.1, fill=VERMELHO)
-    d.poligono([(x - 2.1, y + 6.4), (x + 2.1, y + 6.4), (x, y + 1.2)], None, VERMELHO)
-    d.circle(x, y + 7.5, 0.9, white, 0.1, fill=white)
-    d.text(x + 5, y + 6.6, f"UC {m.dados.uc.numero_uc}", 2.2, "FB", VERMELHO, maxw=x1 - x - 7)
-    d.text(x, y - 6, "Traçado das vias a partir das coordenadas:", 1.9, "FI", C_GRY, "c")
-    d.text(x, y - 8.6, "a ser incluído (módulo de croqui)", 1.9, "FI", C_GRY, "c")
-    d.rect(x0 + 2, 281, 129, 18.2, C_LGR, 0.25, fill=white)
-    uc = m.dados.uc
-    linhas = [(f"{uc.titular} – UC {uc.numero_uc}", "FB", C_INK), m.endereco(), m.utm_txt()]
-    if m.latlong_txt():
-        linhas.append(m.latlong_txt())
-    d.lines(x0 + 3.5, 295.6, linhas, 1.95, 3.9, maxw=126)
-    d.north(x0 + 9, y1 - 17, 0.95)
 
 
 # ---------------------------------------------------------------------------

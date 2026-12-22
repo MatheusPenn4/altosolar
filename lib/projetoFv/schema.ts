@@ -119,6 +119,22 @@ export const inversorProjetoSchema = z.object({
 });
 export type InversorProjeto = z.infer<typeof inversorProjetoSchema>;
 
+/** Croqui de localização: como sai na prancha (aba Croqui). */
+export const MODOS_CROQUI = ["desenho", "satelite", "imagem"] as const;
+export type ModoCroqui = (typeof MODOS_CROQUI)[number];
+export const ZOOM_MIN = 14;
+export const ZOOM_MAX = 18;
+export const ZOOM_PADRAO = 16;
+export const croquiSchema = z.object({
+  modo: z.enum(MODOS_CROQUI).default("desenho"),
+  /** Zoom do mapa (como no Leaflet): a prancha mostra a mesma área da prévia da tela. */
+  zoom: z.number().int().min(ZOOM_MIN).max(ZOOM_MAX).default(ZOOM_PADRAO),
+  /** Imagem enviada pelo usuário (bucket projetos-fv). */
+  imagemPath: z.string().nullable().default(null),
+});
+export type Croqui = z.infer<typeof croquiSchema>;
+export const CROQUI_PADRAO: Croqui = { modo: "desenho", zoom: ZOOM_PADRAO, imagemPath: null };
+
 export const dadosProjetoSchema = z.object({
   versao: z.literal(VERSAO_DADOS),
   tipo: z.enum(TIPOS_PROJETO),
@@ -226,6 +242,9 @@ export const dadosProjetoSchema = z.object({
       ),
     })
     .nullable(),
+
+  /** Projetos salvos antes da Fase 4: desenho do OpenStreetMap, zoom 16. */
+  croqui: croquiSchema.default(CROQUI_PADRAO),
 });
 
 export type DadosProjeto = z.infer<typeof dadosProjetoSchema>;
@@ -314,6 +333,7 @@ export function dadosIniciais(): DadosProjeto {
     dataProjeto: null,
     observacoes: "",
     origemProposta: null,
+    croqui: { ...CROQUI_PADRAO },
   };
 }
 
@@ -344,6 +364,7 @@ export function lerDadosProjeto(bruto: unknown): { dados: DadosProjeto; problema
     cargas: { ...base.cargas, ...(entrada.cargas ?? {}) },
     beneficiarias: { ...base.beneficiarias, ...(entrada.beneficiarias ?? {}) },
     premissas: { ...base.premissas, ...(entrada.premissas ?? {}) },
+    croqui: { ...base.croqui, ...(entrada.croqui ?? {}) },
     versao: VERSAO_DADOS,
   };
   const resultado = dadosProjetoSchema.safeParse(mesclado);

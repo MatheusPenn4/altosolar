@@ -220,5 +220,10 @@
       },
       "isolacaoCa": "pvc_70"
     }
-  ]
+  ],
+  "croqui": {
+    "modo": "desenho",
+    "zoom": 16,
+    "imagemPath": null
+  }
 }

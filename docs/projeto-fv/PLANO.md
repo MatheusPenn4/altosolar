@@ -219,11 +219,15 @@ Cada verificação devolve `{ codigo, status, mensagem, valores }`. A tela e o q
 
 ## 7. Croqui de localização
 
-- **Conversão:** pyproj (EPSG 31980/31981/31982) no Python, que é a fonte de verdade do PDF. No navegador, `proj4` só para arrastar o marcador. Um teste garante que os dois dão o mesmo resultado nas coordenadas de referência.
-- **Validação:** ponto dentro do polígono de MT (`scripts/mt.json`, já no repositório) e distância até a sede do município (tabela IBGE dos 142 municípios de MT). Acima de ~50 km aparece um ATENÇÃO, já que municípios rurais de MT são enormes.
-- **OpenStreetMap:** uma consulta Overpass por projeto, com raio padrão de 1,5 km, User-Agent identificando o sistema e resultado guardado em `pv_mapa_cache`. Vias brancas com contorno, largura por classe, nomes ao longo da via, norte para cima e o crédito "© colaboradores do OpenStreetMap".
-- **Satélite:** Google Static Maps, só se `GOOGLE_MAPS_API_KEY` existir. A chave nunca vai ao navegador, a imagem é buscada pelo servidor e a atribuição do Google é mantida.
-- **Imagem própria:** upload que substitui o desenho.
+*(Atualizado na Fase 4.)*
+
+- **Onde fica:** na etapa 2 (Localização), abaixo das coordenadas. O mapa da tela tem 532 × 464 px, 4 px por mm da área do croqui na prancha (133 × 116 mm), e usa o mesmo zoom (Web Mercator, 14 a 18; padrão 16). A prancha mostra exatamente a área vista na tela, com o ponto no centro e o norte para cima.
+- **Conversão:** `proj4` no Node (UTM SIRGAS 2000 ↔ lat/long), a mesma usada desde a Fase 1; o Python recebe lat/long prontos e só projeta em Mercator. Um teste confere que a escala é a mesma nos dois lados.
+- **Ajuste do ponto:** o marcador é arrastável; ao soltar, a tela mostra a nova UTM e pede confirmação. Confirmado, as coordenadas do projeto mudam.
+- **OpenStreetMap (padrão):** consulta à Overpass com raio de 1,5 km (maior se o zoom pedir: 1,8 km no zoom 15, 3,6 km no 14), User-Agent identificando o sistema e resultado guardado em `pv_mapa_cache` (migration 0011). Nova consulta só se o ponto sair da área guardada ou se o usuário pedir ("Buscar de novo"). Vias brancas com contorno cinza, largura por classe (perto da largura real nos zooms altos), cursos d'água em azul, nomes ao longo das vias sem sobrepor nada (a sigla da rodovia quando houver, ex.: MT-339), barra de escala gráfica e o crédito "© colaboradores do OpenStreetMap". O Node recorta e simplifica as vias para a área antes de enviar ao gerador.
+- **Satélite:** Google Static Maps, só se `GOOGLE_MAPS_API_KEY` existir (senão a opção não aparece). A chave fica no servidor; a imagem leva o crédito do Google.
+- **Imagem própria:** upload de PNG/JPEG (reduzido no navegador para no máximo 1600 px), guardado no bucket `projetos-fv`. Preenche a área do croqui, cortando o que sobrar.
+- **Emissão:** sem vias carregadas, sem imagem de satélite ou sem a imagem enviada, a prévia sai com o aviso e a emissão fica travada com "Croqui: …" na lista do que falta. Área sem nenhuma via mapeada não trava (a tela sugere satélite ou imagem).
 
 ---
 

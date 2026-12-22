@@ -11,14 +11,15 @@ from contrato import DocumentoPrancha, EntradaCalculo
 from prancha.base import C_GRY, C_INK, C_LGR, D, Registro
 from prancha.faltas import faltas_para_emissao
 from prancha.modelo import PranchaIndisponivel, montar_modelo, nome_arquivo
-from prancha.secoes.croqui_arranjo import arranjo, croqui
+from prancha.secoes.croqui import croqui
+from prancha.secoes.croqui_arranjo import arranjo
 from prancha.secoes.legenda_notas import legenda, notas
 from prancha.secoes.multifilar import multifilar
 from prancha.secoes.padrao import padrao
 from prancha.secoes.quadro_carimbo import carimbo, quadro
 from prancha.secoes.unifilar import unifilar
 
-VERSAO_PRANCHA = "1.1.0"
+VERSAO_PRANCHA = "1.2.0"
 
 __all__ = ["PranchaIndisponivel", "Prancha", "gerar_prancha", "VERSAO_PRANCHA", "nome_arquivo"]
 

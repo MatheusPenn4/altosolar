@@ -118,7 +118,9 @@ export function EtapaProtecoes({
                     opcoes={ISOLACOES_CA.map((v) => ({ valor: v, label: LABEL_ISOLACAO_CA[v] }))}
                   />
                 </div>
-                <p className="mt-1 text-xs text-slate-500">Define a capacidade de condução (Iz) usada no cálculo, pela NBR 5410 (método B1).</p>
+                <p className="mt-1 text-xs text-slate-500">
+                  Use EPR/HEPR só se o cabo instalado for EPR/HEPR 0,6/1 kV. Define a capacidade de condução (Iz) usada no cálculo, pela NBR 5410 (método B1).
+                </p>
               </CampoGrupo>
               {CABOS.map((c) => (
                 <CampoNum key={c.chave} label={c.label} unidade="mm²" dica={c.dica} valor={inv.cabos[c.chave]} onValor={s("cabos", c.chave)} placeholder={dicaVazio(calc?.cabos[c.chave])} />

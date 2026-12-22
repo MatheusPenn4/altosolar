@@ -17,7 +17,7 @@ from __future__ import annotations
 
 from typing import Annotated, Literal, Optional
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from pydantic.alias_generators import to_camel
 
 UUID_RE = r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
@@ -200,6 +200,21 @@ class OrigemProposta(_Modelo):
     itens: list[ItemProposta]
 
 
+ModoCroqui = Literal["desenho", "satelite", "imagem"]
+ZOOM_MIN, ZOOM_MAX, ZOOM_PADRAO = 14, 18, 16
+Zoom = Annotated[int, Field(ge=ZOOM_MIN, le=ZOOM_MAX)]
+
+
+class Croqui(_Modelo):
+    """Como o croqui sai na prancha (escolhido na aba Croqui). Projetos antigos: desenho, zoom 16."""
+
+    modo: ModoCroqui = "desenho"
+    # Zoom do mapa (como no Leaflet): a área da prancha mostra o mesmo que a prévia da tela.
+    zoom: Zoom = ZOOM_PADRAO
+    # Imagem enviada pelo usuário (bucket projetos-fv).
+    imagem_path: Optional[str] = None
+
+
 class DadosProjeto(_Modelo):
     versao: Literal[1]
     tipo: Literal["novo", "ampliacao"]
@@ -214,6 +229,7 @@ class DadosProjeto(_Modelo):
     data_projeto: Optional[str]
     observacoes: str
     origem_proposta: Optional[OrigemProposta]
+    croqui: Croqui = Field(default_factory=Croqui)
 
 
 # ---------------------------------------------------------------------------
@@ -373,6 +389,37 @@ def assinatura_entrada() -> list[str]:
 # ---------------------------------------------------------------------------
 
 
+class ViaCroqui(_Modelo):
+    """Via do OpenStreetMap já simplificada pelo servidor Node."""
+
+    # Valor de highway=* (primary, residential, track…) ou "rio"/"corrego".
+    classe: str
+    nome: Optional[str]
+    # [[lat, lon], …]
+    pontos: list[list[float]]
+
+    @field_validator("pontos")
+    @classmethod
+    def _pares(cls, v: list[list[float]]) -> list[list[float]]:
+        if len(v) < 2 or any(len(p) != 2 for p in v):
+            raise ValueError("cada via precisa de 2 ou mais pontos [lat, lon]")
+        return v
+
+
+class CroquiPrancha(_Modelo):
+    """Croqui já resolvido pelo servidor Node (o Python não acessa rede)."""
+
+    modo: ModoCroqui
+    zoom: Zoom
+    # Modo desenho: vias da Overpass; None = não foi possível carregar.
+    vias: Optional[list[ViaCroqui]]
+    # Modos satélite e imagem: a imagem em base64.
+    imagem_base64: Optional[str]
+    imagem_tipo: Optional[Literal["image/png", "image/jpeg"]]
+    # Crédito que vai no canto do mapa ("© colaboradores do OpenStreetMap", "Imagem: Google").
+    credito: Optional[str]
+
+
 class DocumentoPrancha(_Modelo):
     """O que a prancha precisa além da entrada do cálculo (espelho de `documentoPranchaSchema`)."""
 
@@ -383,6 +430,7 @@ class DocumentoPrancha(_Modelo):
     # Calculadas no servidor Node a partir das coordenadas UTM (lib/projetoFv/geo.ts).
     latitude: Optional[Annotated[float, Field(ge=-90, le=90)]]
     longitude: Optional[Annotated[float, Field(ge=-180, le=180)]]
+    croqui: Optional[CroquiPrancha]
 
 
 class PedidoPrancha(_Modelo):

@@ -8,7 +8,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 import type { UltimaVerificacao } from "@/lib/projetoFv/calculo";
 import { chamarGeradorPrancha, hashEntrada, urlGeradorPrancha } from "@/lib/projetoFv/chamarMotor";
-import { CABECALHO_FALTAS, ErroPrancha, STATUS_ERRO_PRANCHA, codificarFaltas, montarDocumento } from "@/lib/projetoFv/prancha";
+import { montarDocumentoComCroqui } from "@/lib/projetoFv/croquiServidor";
+import { CABECALHO_FALTAS, ErroPrancha, STATUS_ERRO_PRANCHA, codificarFaltas } from "@/lib/projetoFv/prancha";
 import { carregarProjetoParaCalculo, usuarioAtual } from "@/lib/projetoFv/servidor";
 
 export const runtime = "nodejs";
@@ -27,7 +28,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   }
 
   try {
-    const prancha = await chamarGeradorPrancha(entrada, montarDocumento(projeto.codigo, null, dados), urlGeradorPrancha(request.headers));
+    const documento = await montarDocumentoComCroqui(supabase, id, projeto.codigo, null, dados);
+    const prancha = await chamarGeradorPrancha(entrada, documento, urlGeradorPrancha(request.headers));
     if (projeto.status !== "arquivado") {
       const verificacao: UltimaVerificacao = {
         verificadoEm: new Date().toISOString(),

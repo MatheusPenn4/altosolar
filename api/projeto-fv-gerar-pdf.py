@@ -25,6 +25,10 @@ from prancha import PranchaIndisponivel, gerar_prancha  # noqa: E402
 
 
 class handler(HandlerJson):
+    # O croqui pode trazer uma imagem (satélite ou enviada, até ~2,5 MB) em base64.
+    # Abaixo do limite de 4,5 MB do corpo das funções da Vercel.
+    MAX_BODY_BYTES = 4 * 1024 * 1024
+
     def do_POST(self) -> None:  # noqa: N802
         payload = self._ler_corpo_autenticado()
         if payload is None:

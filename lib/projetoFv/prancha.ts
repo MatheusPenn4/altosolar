@@ -10,7 +10,31 @@
 import { z } from "zod";
 import { assinaturaDoSchema, resultadoCalculoSchema, type ResultadoCalculo } from "./calculo";
 import { utmParaLatLon } from "./geo";
-import type { DadosProjeto } from "./schema";
+import { MODOS_CROQUI, ZOOM_MAX, ZOOM_MIN, type DadosProjeto } from "./schema";
+
+export const viaCroquiSchema = z
+  .object({
+    /** highway=* (primary, residential, track…) ou "rio"/"corrego". */
+    classe: z.string(),
+    nome: z.string().nullable(),
+    /** [[lat, lon], …] */
+    pontos: z.array(z.array(z.number())),
+  })
+  .strict();
+export type ViaCroqui = z.infer<typeof viaCroquiSchema>;
+
+export const croquiPranchaSchema = z
+  .object({
+    modo: z.enum(MODOS_CROQUI),
+    zoom: z.number().int().min(ZOOM_MIN).max(ZOOM_MAX),
+    /** Desenho: vias da Overpass; null = não foi possível carregar. */
+    vias: z.array(viaCroquiSchema).nullable(),
+    imagemBase64: z.string().nullable(),
+    imagemTipo: z.enum(["image/png", "image/jpeg"]).nullable(),
+    credito: z.string().nullable(),
+  })
+  .strict();
+export type CroquiPrancha = z.infer<typeof croquiPranchaSchema>;
 
 export const documentoPranchaSchema = z
   .object({
@@ -20,6 +44,7 @@ export const documentoPranchaSchema = z
     dataEmissao: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
     latitude: z.number().finite().min(-90).max(90).nullable(),
     longitude: z.number().finite().min(-180).max(180).nullable(),
+    croqui: croquiPranchaSchema.nullable(),
   })
   .strict();
 
@@ -34,7 +59,13 @@ export function hojeCuiaba(agora = new Date()): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Cuiaba", year: "numeric", month: "2-digit", day: "2-digit" }).format(agora);
 }
 
-export function montarDocumento(codigo: string, revisao: string | null, dados: DadosProjeto, agora = new Date()): DocumentoPrancha {
+export function montarDocumento(
+  codigo: string,
+  revisao: string | null,
+  dados: DadosProjeto,
+  agora = new Date(),
+  croqui: CroquiPrancha | null = null,
+): DocumentoPrancha {
   const { fuso, este, norte } = dados.localizacao;
   let latitude: number | null = null;
   let longitude: number | null = null;
@@ -45,7 +76,7 @@ export function montarDocumento(codigo: string, revisao: string | null, dados: D
       longitude = p.lon;
     }
   }
-  return { codigo, revisao, dataEmissao: hojeCuiaba(agora), latitude, longitude };
+  return { codigo, revisao, dataEmissao: hojeCuiaba(agora), latitude, longitude, croqui };
 }
 
 export const respostaPranchaSchema = z.object({

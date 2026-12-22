@@ -75,8 +75,40 @@ def projeto(inversores: list[dict], tipo: str = "novo", ligacao: str = "bifasica
     return {"dados": dados, "equipamentos": equipamentos()}
 
 
-def documento(revisao: Optional[str] = None) -> dict[str, Any]:
-    return {"codigo": "PFV-2026-0099", "revisao": revisao, "dataEmissao": "2026-12-21", "latitude": -14.89368, "longitude": -57.67117}
+LAT, LON = -14.89368, -57.67117
+
+
+def _via(classe: str, nome: Optional[str], pontos_m: list[tuple[float, float]]) -> dict[str, Any]:
+    """Via sintética a partir de deslocamentos (leste, norte) em metros do ponto da UC."""
+    import math
+
+    m_lat = 111_320.0
+    m_lon = 111_320.0 * math.cos(math.radians(LAT))
+    return {"classe": classe, "nome": nome, "pontos": [[round(LAT + n / m_lat, 6), round(LON + e / m_lon, 6)] for e, n in pontos_m]}
+
+
+def vias_teste() -> list[dict[str, Any]]:
+    """Rodovia em diagonal, acesso de terra, estradas vicinais, rua de bairro e um córrego."""
+    return [
+        _via("primary", "MT-339", [(-900, 700), (0, -150), (420, -560), (520, -720)]),
+        _via("track", None, [(30, 15), (10, -60), (-20, -160)]),
+        _via("unclassified", "Estrada Vicinal Boa Esperança", [(560, 900), (570, 400), (590, -100), (610, -900)]),
+        _via("residential", "Rua Jacarandá Rosa", [(-900, -620), (-200, -640), (500, -680)]),
+        _via("service", None, [(570, 120), (640, 110)]),
+        _via("corrego", "Córrego Fundo", [(-900, 300), (-600, 260), (-300, 380), (-100, 600), (100, 900)]),
+    ]
+
+
+def croqui_teste(modo: str = "desenho", zoom: int = 15, **extra: Any) -> dict[str, Any]:
+    base = {"modo": modo, "zoom": zoom, "vias": vias_teste() if modo == "desenho" else None,
+            "imagemBase64": None, "imagemTipo": None,
+            "credito": "© colaboradores do OpenStreetMap" if modo == "desenho" else None}
+    return {**base, **extra}
+
+
+def documento(revisao: Optional[str] = None, croqui: Optional[dict[str, Any]] = None) -> dict[str, Any]:
+    return {"codigo": "PFV-2026-0099", "revisao": revisao, "dataEmissao": "2026-12-21", "latitude": LAT, "longitude": LON,
+            "croqui": croqui if croqui is not None else croqui_teste()}
 
 
 # Cenários nomeados (também usados para gerar os PDFs de exemplo).

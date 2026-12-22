@@ -55,6 +55,7 @@ export function EditorProjeto({
   verificacaoInicial,
   verificacaoEmDia,
   kitProtecoes,
+  sateliteDisponivel,
   revisoes,
 }: {
   projeto: ProjetoCabecalho;
@@ -66,6 +67,8 @@ export function EditorProjeto({
   verificacaoEmDia: boolean;
   /** Preenche DPS e capacidade de interrupção dos inversores novos (null = sem kit). */
   kitProtecoes: KitProtecoes | null;
+  /** Há chave do Google Maps no servidor (a chave nunca vem para o navegador). */
+  sateliteDisponivel: boolean;
   revisoes: RevisaoEmitida[];
 }) {
   const router = useRouter();
@@ -344,7 +347,9 @@ export function EditorProjeto({
           {etapa !== "verificacoes" && etapa !== "prancha" && <ListaPendencias pendencias={porEtapa[etapa]} />}
           {etapa !== "verificacoes" && etapa !== "prancha" && <AlertasCalculo estado={estadoVerificacao} etapa={etapa} />}
           {etapa === "cliente" && <EtapaCliente {...props} clienteId={projeto.clienteId} clienteNome={projeto.clienteNome} />}
-          {etapa === "localizacao" && <EtapaLocalizacao {...props} />}
+          {etapa === "localizacao" && (
+            <EtapaLocalizacao {...props} projetoId={projeto.id} sateliteDisponivel={sateliteDisponivel} somenteLeitura={somenteLeitura || bloqueadoPorLeitura} />
+          )}
           {etapa === "padrao" && <EtapaPadrao {...props} />}
           {etapa === "tipo" && <EtapaTipo {...props} />}
           {etapa === "geracao" && <EtapaGeracao {...props} catalogo={catalogo} kit={kitProtecoes} />}

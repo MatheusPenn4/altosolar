@@ -12,6 +12,7 @@ import { formatarNumeroBR } from "@/lib/projetoFv/numero";
 import { CLASSES_UC, LABEL_CLASSE, LABEL_LIGACAO, LIGACOES, type DadosProjeto } from "@/lib/projetoFv/schema";
 import { ucDoClienteAction } from "../../actions";
 import { Campo, CampoGrupo, CampoNum, CampoTexto, Opcoes, Secao, type Alterar } from "./comuns";
+import { CroquiMapa } from "./CroquiMapa";
 
 interface Props {
   dados: DadosProjeto;
@@ -95,76 +96,90 @@ const COR_ALERTA = {
   erro: "border-red-200 bg-red-50 text-red-800",
 } as const;
 
-export function EtapaLocalizacao({ dados, alterar }: Props) {
+export function EtapaLocalizacao({
+  dados,
+  alterar,
+  projetoId,
+  sateliteDisponivel,
+  somenteLeitura,
+}: Props & { projetoId: string; sateliteDisponivel: boolean; somenteLeitura: boolean }) {
   const loc = dados.localizacao;
   const avaliacao = avaliarLocalizacao(loc.fuso, loc.este, loc.norte, dados.uc.municipio);
   const ll = avaliacao.latLon;
 
   return (
-    <Secao
-      titulo="Coordenadas da instalação"
-      descricao="UTM SIRGAS 2000, como pede o formulário da Energisa. Em MT o fuso é 21 na maior parte do estado (20 no extremo oeste, 22 no leste)."
-    >
-      <div className="grid gap-4 sm:grid-cols-3">
-        <Campo label="Fuso UTM">
-          <Select
-            value={loc.fuso ?? ""}
-            onChange={(e) =>
-              alterar((d) => void (d.localizacao.fuso = e.target.value ? (Number(e.target.value) as 20 | 21 | 22) : null))
-            }
-            className={cn(loc.fuso == null && "border-amber-400 bg-amber-50/60")}
-          >
-            <option value="">Selecione…</option>
-            {FUSOS_MT.map((f) => (
-              <option key={f} value={f}>
-                {f} S
-              </option>
-            ))}
-          </Select>
-        </Campo>
-        <Campo label="Este (E)">
-          <NumeroInput valor={loc.este} onValor={(v) => alterar((d) => void (d.localizacao.este = v))} unidade="m" destacarVazio />
-        </Campo>
-        <Campo label="Norte (N)">
-          <NumeroInput valor={loc.norte} onValor={(v) => alterar((d) => void (d.localizacao.norte = v))} unidade="m" destacarVazio />
-        </Campo>
-      </div>
+    <div className="flex flex-col gap-4">
+      <Secao
+        titulo="Coordenadas da instalação"
+        descricao="UTM SIRGAS 2000, como pede o formulário da Energisa. Em MT o fuso é 21 na maior parte do estado (20 no extremo oeste, 22 no leste)."
+      >
+        <div className="grid gap-4 sm:grid-cols-3">
+          <Campo label="Fuso UTM">
+            <Select
+              value={loc.fuso ?? ""}
+              onChange={(e) =>
+                alterar((d) => void (d.localizacao.fuso = e.target.value ? (Number(e.target.value) as 20 | 21 | 22) : null))
+              }
+              className={cn(loc.fuso == null && "border-amber-400 bg-amber-50/60")}
+            >
+              <option value="">Selecione…</option>
+              {FUSOS_MT.map((f) => (
+                <option key={f} value={f}>
+                  {f} S
+                </option>
+              ))}
+            </Select>
+          </Campo>
+          <Campo label="Este (E)">
+            <NumeroInput valor={loc.este} onValor={(v) => alterar((d) => void (d.localizacao.este = v))} unidade="m" destacarVazio />
+          </Campo>
+          <Campo label="Norte (N)">
+            <NumeroInput valor={loc.norte} onValor={(v) => alterar((d) => void (d.localizacao.norte = v))} unidade="m" destacarVazio />
+          </Campo>
+        </div>
 
-      {ll && (
-        <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2 rounded-lg bg-slate-50 px-4 py-3 text-sm text-slate-700">
-          <span>
-            Latitude <strong>{formatarNumeroBR(ll.lat, 6)}</strong>
-          </span>
-          <span>
-            Longitude <strong>{formatarNumeroBR(ll.lon, 6)}</strong>
-          </span>
-          {avaliacao.distanciaSedeKm != null && (
+        {ll && (
+          <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2 rounded-lg bg-slate-50 px-4 py-3 text-sm text-slate-700">
             <span>
-              A {formatarNumeroBR(avaliacao.distanciaSedeKm, 1)} km da sede de {dados.uc.municipio}
+              Latitude <strong>{formatarNumeroBR(ll.lat, 6)}</strong>
             </span>
-          )}
-          <a
-            href={`https://www.openstreetmap.org/?mlat=${ll.lat}&mlon=${ll.lon}#map=17/${ll.lat}/${ll.lon}`}
-            target="_blank"
-            rel="noreferrer"
-            className="ml-auto inline-flex items-center gap-1 text-brand-blue hover:underline"
-          >
-            Ver no mapa <ExternalLink className="h-3.5 w-3.5" />
-          </a>
-        </div>
-      )}
+            <span>
+              Longitude <strong>{formatarNumeroBR(ll.lon, 6)}</strong>
+            </span>
+            {avaliacao.distanciaSedeKm != null && (
+              <span>
+                A {formatarNumeroBR(avaliacao.distanciaSedeKm, 1)} km da sede de {dados.uc.municipio}
+              </span>
+            )}
+            <a
+              href={`https://www.openstreetmap.org/?mlat=${ll.lat}&mlon=${ll.lon}#map=17/${ll.lat}/${ll.lon}`}
+              target="_blank"
+              rel="noreferrer"
+              className="ml-auto inline-flex items-center gap-1 text-brand-blue hover:underline"
+            >
+              Ver no mapa <ExternalLink className="h-3.5 w-3.5" />
+            </a>
+          </div>
+        )}
 
-      {avaliacao.alertas.length > 0 && (
-        <div className="mt-3 flex flex-col gap-2">
-          {avaliacao.alertas.map((a, i) => (
-            <p key={i} className={cn("rounded-lg border px-3 py-2 text-sm", COR_ALERTA[a.status])}>
-              {a.mensagem}
-            </p>
-          ))}
-        </div>
-      )}
-      <p className="mt-4 text-xs text-slate-500">O croqui de localização da prancha (mapa) será montado a partir destas coordenadas.</p>
-    </Secao>
+        {avaliacao.alertas.length > 0 && (
+          <div className="mt-3 flex flex-col gap-2">
+            {avaliacao.alertas.map((a, i) => (
+              <p key={i} className={cn("rounded-lg border px-3 py-2 text-sm", COR_ALERTA[a.status])}>
+                {a.mensagem}
+              </p>
+            ))}
+          </div>
+        )}
+      </Secao>
+      <CroquiMapa
+        projetoId={projetoId}
+        dados={dados}
+        alterar={alterar}
+        sateliteDisponivel={sateliteDisponivel}
+        somenteLeitura={somenteLeitura}
+      />
+    </div>
   );
 }
 
