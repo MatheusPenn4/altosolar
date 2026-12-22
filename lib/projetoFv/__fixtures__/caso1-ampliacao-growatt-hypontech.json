@@ -215,6 +215,7 @@
   "croqui": {
     "modo": "desenho",
     "zoom": 16,
-    "imagemPath": null
+    "imagemPath": null,
+    "imagemRotacao": null
   }
 }

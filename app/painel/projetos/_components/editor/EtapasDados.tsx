@@ -7,7 +7,7 @@ import { Select } from "@/app/painel/_components/ui/Field";
 import { NumeroInput } from "@/app/painel/_components/ui/NumeroInput";
 import { ConfirmDialog } from "@/app/painel/_components/ui/ConfirmDialog";
 import { cn } from "@/lib/utils";
-import { avaliarLocalizacao, FUSOS_MT } from "@/lib/projetoFv/geo";
+import { avaliarLocalizacao, FUSOS_MT, type ContornosMunicipios } from "@/lib/projetoFv/geo";
 import { formatarNumeroBR } from "@/lib/projetoFv/numero";
 import { CLASSES_UC, LABEL_CLASSE, LABEL_LIGACAO, LIGACOES, type DadosProjeto } from "@/lib/projetoFv/schema";
 import { ucDoClienteAction } from "../../actions";
@@ -102,9 +102,10 @@ export function EtapaLocalizacao({
   projetoId,
   sateliteDisponivel,
   somenteLeitura,
-}: Props & { projetoId: string; sateliteDisponivel: boolean; somenteLeitura: boolean }) {
+  contornos,
+}: Props & { projetoId: string; sateliteDisponivel: boolean; somenteLeitura: boolean; contornos: ContornosMunicipios | null }) {
   const loc = dados.localizacao;
-  const avaliacao = avaliarLocalizacao(loc.fuso, loc.este, loc.norte, dados.uc.municipio);
+  const avaliacao = avaliarLocalizacao(loc.fuso, loc.este, loc.norte, dados.uc.municipio, contornos);
   const ll = avaliacao.latLon;
 
   return (

@@ -3,7 +3,7 @@
  * do editor onde se corrige. Não é o motor de cálculo (Fase 2): aqui só se
  * confere preenchimento e coerência estrutural dos dados de entrada.
  */
-import { avaliarLocalizacao } from "./geo";
+import { avaliarLocalizacao, type ContornosMunicipios } from "./geo";
 import type { ConexaoCa, MpptEquipamento } from "./equipamentos";
 import type { DadosProjeto, Fase, InversorProjeto } from "./schema";
 
@@ -77,7 +77,7 @@ function conferirFases(inv: InversorProjeto, idx: number, dados: DadosProjeto, c
   }
 }
 
-export function pendenciasDoProjeto(dados: DadosProjeto, catalogo: Catalogo): PendenciaProjeto[] {
+export function pendenciasDoProjeto(dados: DadosProjeto, catalogo: Catalogo, contornos?: ContornosMunicipios | null): PendenciaProjeto[] {
   const p: PendenciaProjeto[] = [];
   const falta = (etapa: ChaveEtapa, mensagem: string, bloqueia = true) => p.push({ etapa, mensagem, bloqueia });
 
@@ -97,7 +97,7 @@ export function pendenciasDoProjeto(dados: DadosProjeto, catalogo: Catalogo): Pe
   if (loc.fuso == null || loc.este == null || loc.norte == null) {
     falta("localizacao", "Informe as coordenadas UTM (E, N) e o fuso do padrão de entrada.");
   } else {
-    for (const a of avaliarLocalizacao(loc.fuso, loc.este, loc.norte, uc.municipio).alertas) {
+    for (const a of avaliarLocalizacao(loc.fuso, loc.este, loc.norte, uc.municipio, contornos).alertas) {
       falta("localizacao", a.mensagem, a.status === "erro");
     }
   }

@@ -17,6 +17,7 @@ import math
 from dataclasses import dataclass
 
 from reportlab.lib.colors import Color, HexColor, white
+from PIL import Image
 from reportlab.lib.utils import ImageReader
 
 from contrato import CroquiPrancha, ViaCroqui
@@ -318,7 +319,15 @@ def _imagem(d: D, croqui: CroquiPrancha) -> bool:
     if not croqui.imagem_base64:
         return False
     try:
-        img = ImageReader(io.BytesIO(base64.b64decode(croqui.imagem_base64, validate=True)))
+        bruto = base64.b64decode(croqui.imagem_base64, validate=True)
+        giro = croqui.imagem_rotacao if croqui.modo == "imagem" else 0
+        if giro:
+            # graus no sentido horário (PIL gira no anti-horário)
+            pil = Image.open(io.BytesIO(bruto)).convert("RGB").rotate(-giro, expand=True)
+            buf = io.BytesIO()
+            pil.save(buf, "JPEG", quality=90)
+            bruto = buf.getvalue()
+        img = ImageReader(io.BytesIO(bruto))
         iw, ih = img.getSize()
     except Exception:  # noqa: BLE001 - imagem inválida vira falta, não erro 500
         return False
@@ -358,13 +367,14 @@ def falta_croqui(m: Modelo) -> str | None:
         return "imagem de satélite não carregada"
     if cq.modo == "imagem" and not imagem_valida(cq):
         return "envie a imagem do croqui"
+    if cq.modo == "imagem" and cq.imagem_rotacao is None:
+        return "confirme a orientação da imagem"
     return None
 
 
 def croqui(d: D, m: Modelo) -> None:
     d.regiao = "croqui"
     cq = m.doc.croqui
-    d.title(553, 384, "CROQUI DE LOCALIZAÇÃO", 3.8, "sem escala")
     d.rect(X0, Y0, LARGURA_MM, ALTURA_MM, C_LGR, 0.3, fill=FUNDO)
     tem_ponto = m.doc.latitude is not None and m.doc.longitude is not None
     rotulo = f"UC {m.dados.uc.numero_uc}"
@@ -413,6 +423,8 @@ def croqui(d: D, m: Modelo) -> None:
         ocupadas.append(_ret(_credito(d, cq.credito)))
     if proj is not None:
         ocupadas.append(_ret(_barra_escala(d, proj.m_real_por_mm)))
+    # Com a barra (desenho e satélite), a escala é gráfica; imagem própria não tem escala conhecida.
+    d.title(553, 384, "CROQUI DE LOCALIZAÇÃO", 3.8, "escala gráfica" if proj is not None else "sem escala")
 
     if aviso:
         d.text(CX, CY - 7, aviso, 2.0, "FI", C_GRY, "c")

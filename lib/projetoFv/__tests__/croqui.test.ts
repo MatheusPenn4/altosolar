@@ -152,7 +152,7 @@ describe("croqui: recorte e simplificação", () => {
 
   it("o croqui montado passa no schema do documento", () => {
     const vias = viasParaPrancha([{ classe: "primary", nome: "MT-339", pontos: [[LAT - 0.01, LON], [LAT + 0.01, LON]] }], LAT, LON, 16);
-    const croqui = { modo: "desenho", zoom: 16, vias, imagemBase64: null, imagemTipo: null, credito: "© colaboradores do OpenStreetMap" };
+    const croqui = { modo: "desenho", zoom: 16, vias, imagemBase64: null, imagemTipo: null, imagemRotacao: null, credito: "© colaboradores do OpenStreetMap" };
     expect(croquiPranchaSchema.parse(croqui)).toEqual(croqui);
   });
 });
@@ -160,6 +160,6 @@ describe("croqui: recorte e simplificação", () => {
 describe("croqui nos dados do projeto", () => {
   it("projetos salvos antes da Fase 4 ganham o padrão (desenho, zoom 16)", () => {
     const { dados } = lerDadosProjeto({ versao: 1 });
-    expect(dados.croqui).toEqual({ modo: "desenho", zoom: 16, imagemPath: null });
+    expect(dados.croqui).toEqual({ modo: "desenho", zoom: 16, imagemPath: null, imagemRotacao: null });
   });
 });

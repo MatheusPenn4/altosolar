@@ -18,7 +18,7 @@ import {
 import { latLonParaUtm, utmParaLatLon, type FusoUtm } from "@/lib/projetoFv/geo";
 import { formatarNumeroBR } from "@/lib/projetoFv/numero";
 import type { ViaCroqui } from "@/lib/projetoFv/prancha";
-import { ZOOM_MAX, ZOOM_MIN, type DadosProjeto, type ModoCroqui } from "@/lib/projetoFv/schema";
+import { ZOOM_MAX, ZOOM_MIN, type DadosProjeto, type ModoCroqui, type RotacaoImagem } from "@/lib/projetoFv/schema";
 import { CampoGrupo, Opcoes, Secao, type Alterar } from "./comuns";
 
 const FUNDO = "#EEF0EA";
@@ -41,6 +41,14 @@ const ORDEM = [
 
 /** Quadro com titular e coordenadas que a prancha põe no canto inferior esquerdo (mm, aproximado). */
 const QUADRO = { esquerda: 2, base: 19, largura: 92, altura: 18 };
+
+/** Rotação (graus, horário) que põe o norte para cima, conforme onde o norte está na imagem. */
+const ORIENTACOES: { valor: RotacaoImagem; label: string }[] = [
+  { valor: 0, label: "Para cima (sem girar)" },
+  { valor: 90, label: "À esquerda (girar 90° ↻)" },
+  { valor: 180, label: "Para baixo (girar 180°)" },
+  { valor: 270, label: "À direita (girar 90° ↺)" },
+];
 
 const PINO =
   '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="28" viewBox="0 0 20 28"><path d="M10 27 L1.6 13.5 A9.6 9.6 0 1 1 18.4 13.5 Z" fill="#C0392B"/><circle cx="10" cy="9.6" r="3.6" fill="#fff"/></svg>';
@@ -98,7 +106,7 @@ export function CroquiMapa({
   somenteLeitura: boolean;
 }) {
   const { fuso, este, norte } = dados.localizacao;
-  const { modo, zoom, imagemPath } = dados.croqui;
+  const { modo, zoom, imagemPath, imagemRotacao } = dados.croqui;
   const ponto = fuso != null && este != null && norte != null ? utmParaLatLon(fuso, este, norte) : null;
   const pontoValido = ponto != null && Number.isFinite(ponto.lat) && Number.isFinite(ponto.lon) && Math.abs(ponto.lat) < 85;
   const lat = pontoValido ? ponto.lat : null;
@@ -334,6 +342,8 @@ export function CroquiMapa({
       alterar((d) => {
         d.croqui.imagemPath = json.caminho;
         d.croqui.modo = "imagem";
+        // imagem nova: a orientação precisa ser confirmada de novo
+        d.croqui.imagemRotacao = null;
       });
     } catch (e) {
       setErroImagem(e instanceof Error ? e.message : "Não foi possível enviar a imagem.");
@@ -429,7 +439,16 @@ export function CroquiMapa({
                     src={`/api/projetos-fv/${projetoId}/croqui/imagem?caminho=${encodeURIComponent(imagemPath)}`}
                     alt="Imagem enviada para o croqui"
                     data-testid="croqui-imagem"
-                    className="absolute inset-0 h-full w-full object-cover"
+                    className="absolute left-1/2 top-1/2 max-w-none object-cover"
+                    // girada como na prancha: preenche a área depois do giro
+                    style={(() => {
+                      const deitada = imagemRotacao === 90 || imagemRotacao === 270;
+                      return {
+                        width: deitada ? MAPA_ALTURA_PX : MAPA_LARGURA_PX,
+                        height: deitada ? MAPA_LARGURA_PX : MAPA_ALTURA_PX,
+                        transform: `translate(-50%, -50%) rotate(${imagemRotacao ?? 0}deg)`,
+                      };
+                    })()}
                   />
                 ) : (
                   <p className="absolute inset-x-6 top-1/3 text-center text-sm text-slate-600">Nenhuma imagem enviada ainda.</p>
@@ -550,8 +569,8 @@ export function CroquiMapa({
               {modo === "imagem" && (
                 <div className="flex flex-col gap-2">
                   <p className="text-slate-500">
-                    Envie um print do mapa (PNG ou JPEG) com o norte para cima. A imagem preenche a área do croqui (as bordas que sobrarem
-                    são cortadas, como na tela ao lado).
+                    Envie um print do mapa (PNG ou JPEG). Depois, diga onde está o norte na imagem. Ela preenche a área do croqui (as bordas
+                    que sobrarem são cortadas, como na tela ao lado). Sem escala conhecida, o croqui sai como “sem escala”.
                   </p>
                   <label
                     className={cn(
@@ -572,6 +591,27 @@ export function CroquiMapa({
                       }}
                     />
                   </label>
+                  {imagemPath && (
+                    <div
+                      data-testid="croqui-orientacao"
+                      className={cn("rounded-lg border px-3 py-2", imagemRotacao == null ? "border-amber-300 bg-amber-50" : "border-slate-200")}
+                    >
+                      <p className="mb-2 font-medium text-slate-700">Onde está o norte na imagem?</p>
+                      <Opcoes
+                        valor={imagemRotacao}
+                        onValor={(v) => !somenteLeitura && alterar((d) => void (d.croqui.imagemRotacao = v))}
+                        opcoes={ORIENTACOES.map((o) => ({ ...o, desabilitado: somenteLeitura }))}
+                        obrigatorio
+                      />
+                      <p className="mt-2 text-xs text-slate-500">
+                        {imagemRotacao == null
+                          ? "Sem esta confirmação a prévia funciona, mas a emissão fica travada."
+                          : imagemRotacao === 0
+                            ? "A imagem está com o norte para cima."
+                            : `A imagem é girada ${imagemRotacao === 270 ? "90° no sentido anti-horário" : `${imagemRotacao}° no sentido horário`} para o norte ficar para cima.`}
+                      </p>
+                    </div>
+                  )}
                   {erroImagem && <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-red-800">{erroImagem}</p>}
                 </div>
               )}

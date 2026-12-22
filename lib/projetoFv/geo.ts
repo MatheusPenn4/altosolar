@@ -103,6 +103,8 @@ export function municipioMaisProximo(ponto: LatLon): { municipio: MunicipioMT; d
 }
 
 /**
+ * Só vale quando o contorno do município não está disponível (ainda carregando
+ * ou município fora da malha, como Boa Esperança do Norte).
  * Distância máxima aceita (sem alerta) entre o ponto e a SEDE do município.
  * Municípios de MT são muito extensos (o ponto de referência da zona rural de
  * Barra do Bugres fica a ~55 km da sede), por isso o limite é largo; o alerta
@@ -130,11 +132,104 @@ const ESTE_MAX = 900_000;
 const NORTE_MIN = 7_800_000;
 const NORTE_MAX = 9_100_000;
 
+// ---------------------------------------------------------------------------
+// Contorno dos municípios (IBGE, malha de MT via geodata-br, domínio público)
+// ---------------------------------------------------------------------------
+
+/** Anéis do polígono de cada município, em [lon, lat]. */
+export type ContornosMunicipios = Map<number, [number, number][][]>;
+
+/**
+ * Fora do município só gera alerta além desta distância da divisa: a malha é
+ * simplificada (erro de algumas centenas de metros na linha de divisa).
+ */
+export const TOLERANCIA_DIVISA_KM = 1;
+
+interface ContornoCodificado {
+  municipios: { ibge: number; aneis: number[][] }[];
+}
+
+/** Decodifica o arquivo compacto (coordenadas em 1e-4 grau, em diferenças). */
+export function decodificarContornos(json: ContornoCodificado): ContornosMunicipios {
+  const mapa: ContornosMunicipios = new Map();
+  for (const m of json.municipios) {
+    mapa.set(
+      m.ibge,
+      m.aneis.map((flat) => {
+        const anel: [number, number][] = [];
+        let x = 0;
+        let y = 0;
+        for (let i = 0; i < flat.length; i += 2) {
+          x += flat[i];
+          y += flat[i + 1];
+          anel.push([x / 1e4, y / 1e4]);
+        }
+        return anel;
+      })
+    );
+  }
+  return mapa;
+}
+
+let contornosCarregados: Promise<ContornosMunicipios> | null = null;
+
+/** Carrega o contorno dos municípios sob demanda (arquivo separado, ~125 kB compactado). */
+export function carregarContornosMunicipios(): Promise<ContornosMunicipios> {
+  contornosCarregados ??= import("./dados/municipiosMTContorno.json").then((m) =>
+    decodificarContornos((m.default ?? m) as unknown as ContornoCodificado)
+  );
+  return contornosCarregados;
+}
+
+function dentroDosAneis({ lat, lon }: LatLon, aneis: [number, number][][]): boolean {
+  let dentro = false;
+  for (const anel of aneis) {
+    for (let i = 0, j = anel.length - 1; i < anel.length; j = i++) {
+      const [xi, yi] = anel[i];
+      const [xj, yj] = anel[j];
+      if (yi > lat !== yj > lat && lon < ((xj - xi) * (lat - yi)) / (yj - yi) + xi) dentro = !dentro;
+    }
+  }
+  return dentro;
+}
+
+function distanciaDivisaKm({ lat, lon }: LatLon, aneis: [number, number][][]): number {
+  const kx = 111.32 * Math.cos((lat * Math.PI) / 180);
+  const ky = 110.574;
+  let melhor = Infinity;
+  for (const anel of aneis) {
+    for (let i = 1; i < anel.length; i++) {
+      const ax = (anel[i - 1][0] - lon) * kx;
+      const ay = (anel[i - 1][1] - lat) * ky;
+      const dx = (anel[i][0] - lon) * kx - ax;
+      const dy = (anel[i][1] - lat) * ky - ay;
+      const l2 = dx * dx + dy * dy;
+      const t = l2 === 0 ? 0 : Math.max(0, Math.min(1, -(ax * dx + ay * dy) / l2));
+      melhor = Math.min(melhor, Math.hypot(ax + t * dx, ay + t * dy));
+    }
+  }
+  return melhor;
+}
+
+/** Município (pela malha) que contém o ponto. */
+export function municipioDoPonto(ponto: LatLon, contornos: ContornosMunicipios): MunicipioMT | null {
+  for (const [ibge, aneis] of contornos) {
+    if (dentroDosAneis(ponto, aneis)) return MUNICIPIOS_MT.find((m) => m.ibge === ibge) ?? null;
+  }
+  return null;
+}
+
+/**
+ * @param contornos contorno dos municípios. Com ele, confere se o ponto cai no
+ *   município informado; sem ele (ainda carregando) ou para município fora da
+ *   malha (Boa Esperança do Norte), confere a distância até a sede.
+ */
 export function avaliarLocalizacao(
   fuso: number | null | undefined,
   este: number | null | undefined,
   norte: number | null | undefined,
-  municipio: string | null | undefined
+  municipio: string | null | undefined,
+  contornos?: ContornosMunicipios | null
 ): ResultadoLocalizacao {
   const alertas: AlertaLocalizacao[] = [];
   if (fuso == null || este == null || norte == null) {
@@ -179,7 +274,21 @@ export function avaliarLocalizacao(
     });
   } else if (sede) {
     distanciaSedeKm = distanciaKm(latLon, sede);
-    if (distanciaSedeKm > DISTANCIA_MAX_SEDE_KM) {
+    const aneis = contornos?.get(sede.ibge);
+    if (aneis && contornos) {
+      if (!dentroDosAneis(latLon, aneis)) {
+        const divisa = distanciaDivisaKm(latLon, aneis);
+        if (divisa > TOLERANCIA_DIVISA_KM) {
+          const onde = municipioDoPonto(latLon, contornos);
+          alertas.push({
+            status: "atencao",
+            mensagem: `Pelo contorno do IBGE, o ponto fica fora do município de ${sede.nome} (a ${divisa.toFixed(1).replace(".", ",")} km da divisa)${
+              onde ? `, em ${onde.nome}` : ""
+            }. Confira as coordenadas e o município da UC.`,
+          });
+        }
+      }
+    } else if (distanciaSedeKm > DISTANCIA_MAX_SEDE_KM) {
       const proximo = municipioMaisProximo(latLon);
       alertas.push({
         status: "atencao",

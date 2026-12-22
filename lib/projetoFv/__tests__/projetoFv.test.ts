@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { lerNumeroBR, formatarNumeroBR } from "../numero";
-import { avaliarLocalizacao, latLonParaUtm, pontoDentroDeMT, utmParaLatLon } from "../geo";
+import { avaliarLocalizacao, carregarContornosMunicipios, latLonParaUtm, municipioDoPonto, pontoDentroDeMT, utmParaLatLon } from "../geo";
 import {
   inversorDaLinha,
   inversorParaLinha,
@@ -95,6 +95,39 @@ describe("conversão UTM SIRGAS 2000 → lat/long", () => {
   it("reconhece pontos dentro e fora de MT", () => {
     expect(pontoDentroDeMT({ lat: -15.6, lon: -56.1 })).toBe(true); // Cuiabá
     expect(pontoDentroDeMT({ lat: -20.46, lon: -54.62 })).toBe(false); // Campo Grande/MS
+  });
+});
+
+describe("contorno dos municípios (IBGE)", () => {
+  it("carrega os 141 municípios da malha e acha o município do ponto", async () => {
+    const c = await carregarContornosMunicipios();
+    expect(c.size).toBe(141);
+    expect(municipioDoPonto({ lat: -15.62684, lon: -56.01737 }, c)?.nome).toBe("Cuiabá");
+    expect(municipioDoPonto({ lat: -20.46, lon: -54.62 }, c)).toBeNull(); // MS
+  });
+
+  it("ponto fora do município informado gera ATENÇÃO; sem o contorno vale a distância até a sede", async () => {
+    const c = await carregarContornosMunicipios();
+    expect(avaliarLocalizacao(21, 605330, 8272098, "Cuiabá", c).alertas).toEqual([]);
+    // Coordenada de Cuiabá num projeto de Várzea Grande (sedes a ~8 km): só o contorno pega.
+    const vg = avaliarLocalizacao(21, 605330, 8272098, "Várzea Grande", c);
+    expect(vg.alertas).toHaveLength(1);
+    expect(vg.alertas[0].status).toBe("atencao");
+    expect(vg.alertas[0].mensagem).toMatch(/fora do município de Várzea Grande .* em Cuiabá/);
+    expect(avaliarLocalizacao(21, 605330, 8272098, "Várzea Grande").alertas).toEqual([]);
+  });
+
+  it("caso 7.3: pela malha, o ponto cai em Nova Olímpia, a 2,3 km da divisa com Barra do Bugres", async () => {
+    const c = await carregarContornosMunicipios();
+    const r = avaliarLocalizacao(21, 427807.56, 8353324.79, "Barra do Bugres", c);
+    expect(r.alertas.map((a) => a.mensagem)).toEqual([
+      "Pelo contorno do IBGE, o ponto fica fora do município de Barra do Bugres (a 2,3 km da divisa), em Nova Olímpia. Confira as coordenadas e o município da UC.",
+    ]);
+  });
+
+  it("município fora da malha (Boa Esperança do Norte) usa a distância até a sede", async () => {
+    const c = await carregarContornosMunicipios();
+    expect(avaliarLocalizacao(21, 605330, 8272098, "Boa Esperança do Norte", c).alertas[0].mensagem).toMatch(/km da sede de Boa Esperança do Norte/);
   });
 });
 

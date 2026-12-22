@@ -101,7 +101,7 @@ def vias_teste() -> list[dict[str, Any]]:
 
 def croqui_teste(modo: str = "desenho", zoom: int = 15, **extra: Any) -> dict[str, Any]:
     base = {"modo": modo, "zoom": zoom, "vias": vias_teste() if modo == "desenho" else None,
-            "imagemBase64": None, "imagemTipo": None,
+            "imagemBase64": None, "imagemTipo": None, "imagemRotacao": None,
             "credito": "© colaboradores do OpenStreetMap" if modo == "desenho" else None}
     return {**base, **extra}
 

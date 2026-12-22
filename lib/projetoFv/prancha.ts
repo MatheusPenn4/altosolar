@@ -10,7 +10,7 @@
 import { z } from "zod";
 import { assinaturaDoSchema, resultadoCalculoSchema, type ResultadoCalculo } from "./calculo";
 import { utmParaLatLon } from "./geo";
-import { MODOS_CROQUI, ZOOM_MAX, ZOOM_MIN, type DadosProjeto } from "./schema";
+import { MODOS_CROQUI, ROTACOES_IMAGEM, ZOOM_MAX, ZOOM_MIN, type DadosProjeto } from "./schema";
 
 export const viaCroquiSchema = z
   .object({
@@ -31,6 +31,8 @@ export const croquiPranchaSchema = z
     vias: z.array(viaCroquiSchema).nullable(),
     imagemBase64: z.string().nullable(),
     imagemTipo: z.enum(["image/png", "image/jpeg"]).nullable(),
+    /** Modo imagem: giro confirmado pelo usuário (null = não confirmado). */
+    imagemRotacao: z.literal(ROTACOES_IMAGEM).nullable(),
     credito: z.string().nullable(),
   })
   .strict();

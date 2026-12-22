@@ -9,6 +9,7 @@ import { ConfirmDialog } from "@/app/painel/_components/ui/ConfirmDialog";
 import { cn } from "@/lib/utils";
 import { montarCatalogo, type CatalogoCompleto } from "@/lib/projetoFv/catalogo";
 import { rotuloRevisao } from "@/lib/projetoFv/codigo";
+import { carregarContornosMunicipios, type ContornosMunicipios } from "@/lib/projetoFv/geo";
 import { ETAPAS, pendenciasDoProjeto, pendenciasPorEtapa, type ChaveEtapa } from "@/lib/projetoFv/pendencias";
 import { dadosProjetoSchema, type DadosProjeto } from "@/lib/projetoFv/schema";
 import { ultimaVerificacaoSchema, type UltimaVerificacao } from "@/lib/projetoFv/calculo";
@@ -200,7 +201,18 @@ export function EditorProjeto({
     return () => window.removeEventListener("beforeunload", aviso);
   }, [salvamento.tipo]);
 
-  const pendencias = useMemo(() => pendenciasDoProjeto(dados, catalogo), [dados, catalogo]);
+  // Contorno dos municípios: arquivo à parte, carregado depois da tela abrir.
+  const [contornos, setContornos] = useState<ContornosMunicipios | null>(null);
+  useEffect(() => {
+    let vivo = true;
+    carregarContornosMunicipios()
+      .then((c) => vivo && setContornos(c))
+      .catch(() => undefined); // sem o contorno, vale a distância até a sede
+    return () => {
+      vivo = false;
+    };
+  }, []);
+  const pendencias = useMemo(() => pendenciasDoProjeto(dados, catalogo, contornos), [dados, catalogo, contornos]);
   const porEtapa = useMemo(() => pendenciasPorEtapa(pendencias), [pendencias]);
   const totalBloqueios = pendencias.filter((p) => p.bloqueia).length;
   const desatualizada = verificacao != null && JSON.stringify(dados) !== dadosVerificados;
@@ -348,7 +360,13 @@ export function EditorProjeto({
           {etapa !== "verificacoes" && etapa !== "prancha" && <AlertasCalculo estado={estadoVerificacao} etapa={etapa} />}
           {etapa === "cliente" && <EtapaCliente {...props} clienteId={projeto.clienteId} clienteNome={projeto.clienteNome} />}
           {etapa === "localizacao" && (
-            <EtapaLocalizacao {...props} projetoId={projeto.id} sateliteDisponivel={sateliteDisponivel} somenteLeitura={somenteLeitura || bloqueadoPorLeitura} />
+            <EtapaLocalizacao
+              {...props}
+              projetoId={projeto.id}
+              sateliteDisponivel={sateliteDisponivel}
+              somenteLeitura={somenteLeitura || bloqueadoPorLeitura}
+              contornos={contornos}
+            />
           )}
           {etapa === "padrao" && <EtapaPadrao {...props} />}
           {etapa === "tipo" && <EtapaTipo {...props} />}

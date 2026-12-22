@@ -3,6 +3,7 @@
  "codigo: string",
  "croqui.credito: string|null",
  "croqui.imagemBase64: string|null",
+ "croqui.imagemRotacao: enum(0|180|270|90)|null",
  "croqui.imagemTipo: enum(image/jpeg|image/png)|null",
  "croqui.modo: enum(desenho|imagem|satelite)",
  "croqui.vias: array|null",

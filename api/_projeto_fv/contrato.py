@@ -201,6 +201,7 @@ class OrigemProposta(_Modelo):
 
 
 ModoCroqui = Literal["desenho", "satelite", "imagem"]
+RotacaoImagem = Literal[0, 90, 180, 270]
 ZOOM_MIN, ZOOM_MAX, ZOOM_PADRAO = 14, 18, 16
 Zoom = Annotated[int, Field(ge=ZOOM_MIN, le=ZOOM_MAX)]
 
@@ -213,6 +214,9 @@ class Croqui(_Modelo):
     zoom: Zoom = ZOOM_PADRAO
     # Imagem enviada pelo usuário (bucket projetos-fv).
     imagem_path: Optional[str] = None
+    # Giro da imagem enviada, em graus no sentido horário, para o norte ficar
+    # para cima. None = o usuário ainda não confirmou a orientação.
+    imagem_rotacao: Optional[RotacaoImagem] = None
 
 
 class DadosProjeto(_Modelo):
@@ -416,6 +420,8 @@ class CroquiPrancha(_Modelo):
     # Modos satélite e imagem: a imagem em base64.
     imagem_base64: Optional[str]
     imagem_tipo: Optional[Literal["image/png", "image/jpeg"]]
+    # Modo imagem: giro confirmado pelo usuário (None = não confirmado).
+    imagem_rotacao: Optional[RotacaoImagem]
     # Crédito que vai no canto do mapa ("© colaboradores do OpenStreetMap", "Imagem: Google").
     credito: Optional[str]
 

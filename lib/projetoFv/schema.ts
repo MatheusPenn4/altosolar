@@ -125,15 +125,19 @@ export type ModoCroqui = (typeof MODOS_CROQUI)[number];
 export const ZOOM_MIN = 14;
 export const ZOOM_MAX = 18;
 export const ZOOM_PADRAO = 16;
+export const ROTACOES_IMAGEM = [0, 90, 180, 270] as const;
+export type RotacaoImagem = (typeof ROTACOES_IMAGEM)[number];
 export const croquiSchema = z.object({
   modo: z.enum(MODOS_CROQUI).default("desenho"),
   /** Zoom do mapa (como no Leaflet): a prancha mostra a mesma área da prévia da tela. */
   zoom: z.number().int().min(ZOOM_MIN).max(ZOOM_MAX).default(ZOOM_PADRAO),
   /** Imagem enviada pelo usuário (bucket projetos-fv). */
   imagemPath: z.string().nullable().default(null),
+  /** Giro da imagem enviada (graus, horário) para o norte ficar para cima; null = orientação não confirmada. */
+  imagemRotacao: z.literal(ROTACOES_IMAGEM).nullable().default(null),
 });
 export type Croqui = z.infer<typeof croquiSchema>;
-export const CROQUI_PADRAO: Croqui = { modo: "desenho", zoom: ZOOM_PADRAO, imagemPath: null };
+export const CROQUI_PADRAO: Croqui = { modo: "desenho", zoom: ZOOM_PADRAO, imagemPath: null, imagemRotacao: null };
 
 export const dadosProjetoSchema = z.object({
   versao: z.literal(VERSAO_DADOS),

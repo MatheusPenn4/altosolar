@@ -195,8 +195,16 @@ export async function resolverCroqui(
   ponto: { lat: number; lon: number } | null,
 ): Promise<CroquiPrancha | null> {
   if (!ponto) return null;
-  const { modo, zoom, imagemPath } = dados.croqui;
-  const base: CroquiPrancha = { modo, zoom, vias: null, imagemBase64: null, imagemTipo: null, credito: null };
+  const { modo, zoom, imagemPath, imagemRotacao } = dados.croqui;
+  const base: CroquiPrancha = {
+    modo,
+    zoom,
+    vias: null,
+    imagemBase64: null,
+    imagemTipo: null,
+    imagemRotacao: modo === "imagem" ? imagemRotacao : null,
+    credito: null,
+  };
   try {
     if (modo === "desenho") {
       const { vias } = await obterVias(supabase, ponto.lat, ponto.lon, zoom);
