@@ -8,6 +8,8 @@ de módulos de cada string.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 from calculo.motor import lista_br
 from reportlab.lib.colors import white
 
@@ -24,12 +26,28 @@ GEOMETRIA_POR_N_INV = {1: (11.0, 9.0), 2: (9.6, 7.8)}
 
 
 def _geometria_base(m: Modelo) -> tuple[float, float]:
-    return GEOMETRIA_POR_N_INV.get(len(m.inversores), (PASSO_MAX, ALTURA_MOD))
+    return GEOMETRIA_POR_N_INV.get(len(m.invs_folha), (PASSO_MAX, ALTURA_MOD))
 SB_X0, SB_X1 = 172.0, 248.0
 INV_X, INV_W = 255.0, 42.0
 QDCA_X0, QDCA_X1 = 310.0, 372.0
 X_QDG_ENTRADA = 388.0
 BARRAS = {"F1": 396.0, "F2": 403.0, "N": 410.0, "PE": 418.0}
+BARRAS_TRI = {"F1": 394.0, "F2": 400.0, "F3": 406.0, "N": 412.0, "PE": 419.0}
+
+
+def barras_qdg(m: Modelo) -> dict[str, float]:
+    """x de cada barramento do QDG (fases do padrão, N e PE)."""
+    tabela = BARRAS_TRI if "F3" in m.fases_padrao else BARRAS
+    return {f: tabela[f] for f in m.fases_padrao + ["PE"]}
+
+
+def y_saidas(inv: InversorV, r: float) -> list[float]:
+    """y de cada condutor de saída do inversor (fases e neutro), de cima para baixo."""
+    n = len(inv.condutores)
+    if n <= 2:
+        return [r + 72, r + 64][:n]
+    passo = 7.0 if n == 3 else 6.0
+    return [r + 74 - passo * i for i in range(n)]
 TRACEJADO = [2.2, 1.2]
 X_REDE = 516.0
 
@@ -46,7 +64,7 @@ def _desc_dps_ca(inv: InversorV) -> str:
 
 
 def _desc_disj_ca(inv: InversorV) -> str:
-    polos = "bipolar " if inv.ff else ""
+    polos = f"{inv.polos_ca} " if inv.polos_ca else ""
     return f"{inv.q_ca}: disj. {polos}{iu(inv.prot('disjuntorCaA'), 'A')} – {iu(inv.prot('disjuntorCaKa'), 'kA')}"
 
 
@@ -54,18 +72,18 @@ def cabos_ca_txt(m: Modelo, inv: InversorV) -> list[str]:
     a, b, pe = inv.cabo("caInversorQdcaMm2"), inv.cabo("caQdcaQdgMm2"), inv.cabo("peMm2")
     ex = " (existente)" if (m.ampliacao and inv.existente) else ""
     if a == b:
-        return [f"Inversor–QDCA–QDG: 2 × Cu {mm2(a)} {inv.isolacao}{ex}", f"+ PE Cu {mm2(pe)} (eletroduto exclusivo)"]
+        return [f"Inversor–QDCA–QDG: {len(inv.condutores)} × Cu {mm2(a)} {inv.isolacao}{ex}", f"+ PE Cu {mm2(pe)} (eletroduto exclusivo)"]
     return [f"Inversor–QDCA: Cu {mm2(a)} {inv.isolacao}{ex}", f"QDCA–QDG: Cu {mm2(b)} {inv.isolacao}{ex}", f"+ PE Cu {mm2(pe)}"]
 
 
 def alturas_linhas(m: Modelo) -> tuple[list[float], float]:
     """y da base de cada linha (de cima para baixo) e a altura de cada uma."""
-    n_inv = len(m.inversores)
+    n_inv = len(m.invs_folha)
     disponivel = Y_ALTO - Y_BAIXO
     altura = disponivel / n_inv
     # Linhas com altura de sobra: usa só o necessário (módulos no passo máximo),
     # centralizando o conjunto na faixa.
-    necessaria = max(_altura_necessaria(inv, *_geometria_base(m)) for inv in m.inversores)
+    necessaria = max(_altura_necessaria(inv, *_geometria_base(m)) for inv in m.invs_folha)
     altura = min(altura, max(H_REF, necessaria))
     total = altura * n_inv
     topo = Y_ALTO - (disponivel - total) / 2
@@ -77,7 +95,7 @@ def _extra_topo(k: int) -> float:
 
 
 def _altura_necessaria(inv: InversorV, passo_max: float = PASSO_MAX, altura_mod: float = ALTURA_MOD) -> float:
-    k = len(inv.strings)
+    k = len(inv.circuitos)
     n = max(s.n for s in inv.strings)
     pilha = (n - 1) * passo_max + altura_mod
     return 12 + pilha + _extra_topo(k) + 2.4 + 5.2
@@ -94,11 +112,88 @@ def _geometria_pilha(n_max: int, disponivel: float, passo_max: float = PASSO_MAX
     return PASSO_MAX, ALTURA_MOD, True
 
 
+GAP_PARALELO = 5.0  # entre strings do mesmo MPPT (cabe a equipotencialização)
+TEXTO_MAX, TEXTO_MIN = 24.0, 13.0  # largura do texto de cada MPPT com strings em paralelo
+MODULO_MIN_CONFORTAVEL = 9.0
+
+
+@dataclass
+class Grupo:
+    """Posição horizontal de um MPPT: x de cada string, largura do módulo e do texto."""
+
+    xs: list[float]
+    w: float
+    x_texto: float
+    largura_texto: float
+
+
+def grupos_de_strings(inv: InversorV) -> list[Grupo]:
+    """Distribui os MPPTs na largura das strings; strings em paralelo ficam lado a lado."""
+    gs = [len(c.strings) for c in inv.circuitos]
+    total, k = sum(gs), len(gs)
+    x0, largura = (40.0, 120.0) if total <= 2 else (34.0, 118.0)
+    if not inv.paralelo:
+        # Uma string por MPPT: a disposição da prancha de referência.
+        u = min(60.0, 118.0 / k)
+        w = min(17.0, u * 0.43)
+        return [Grupo([x0 + i * u], w, x0 + i * u + w + 2.5, u - w - 7.0) for i in range(k)]
+    gaps = sum(g - 1 for g in gs) * GAP_PARALELO
+    # Mesmo texto para todos os MPPTs; o módulo fica com o resto (máx. 17 mm).
+    texto = TEXTO_MAX
+    w = (largura - gaps - k * (texto + 7.0)) / total
+    if w < MODULO_MIN_CONFORTAVEL:
+        texto = max(TEXTO_MIN, (largura - gaps - total * MODULO_MIN_CONFORTAVEL) / k - 7.0)
+        w = (largura - gaps - k * (texto + 7.0)) / total
+    if w > 17.0:
+        w = 17.0
+        texto = min(60.0, (largura - gaps - total * w) / k - 7.0)
+    grupos = []
+    x = x0
+    for g in gs:
+        xs = [x + j * (w + GAP_PARALELO) for j in range(g)]
+        x_texto = xs[-1] + w + 2.5
+        grupos.append(Grupo(xs, w, x_texto, texto))
+        x = x_texto + texto + 4.5
+    return grupos
+
+
+def _textos_grupo(c, watt: str) -> list:
+    """Texto ao lado do grupo: o da string ou, em paralelo, o do conjunto no MPPT."""
+    s = c.strings[0]
+    calc = s.calc
+    if not c.paralelo:
+        return [
+            (f"STRING {s.indice}", "FB", C_INK),
+            (f"→ MPPT {s.mppt}", "FB", None),
+            f"{s.n} × {watt}p",
+            num(calc.get("potenciaW") and calc["potenciaW"] / 1000, 2, "kWp"),
+            f"Vmp {num(calc.get('vmpStcV'), 1, 'V')}",
+            f"Imp {num(calc.get('impA'), 2, 'A')}",
+            f"Voc {num(calc.get('vocStcV'), 1, 'V')}",
+            f"Isc {num(calc.get('iscA'), 2, 'A')}",
+        ]
+    g = len(c.strings)
+    indices = [x.indice for x in c.strings]
+    nomes = f"STRINGS {indices[0]} e {indices[1]}" if g == 2 else f"STRINGS {indices[0]} a {indices[-1]}"
+    ns = {x.n for x in c.strings}
+    serie = f"{g} × {s.n} × {watt}p" if len(ns) == 1 else " + ".join(f"{x.n}" for x in c.strings) + f" × {watt}p"
+    pot = sum((x.calc.get("potenciaW") or 0) for x in c.strings) / 1000
+    return [
+        (nomes, "FB", C_INK),
+        (f"→ MPPT {s.mppt}", "FB", None),
+        serie,
+        num(pot, 2, "kWp"),
+        f"Vmp {num(calc.get('vmpStcV'), 1, 'V')}",
+        f"Imp {g}×{num(calc.get('impA'), 2, 'A')}",
+        f"Voc {num(calc.get('vocStcV'), 1, 'V')}",
+        f"Isc {g}×{num(calc.get('iscA'), 2, 'A')}",
+    ]
+
+
 def linha_inversor(d: D, m: Modelo, inv: InversorV, r: float, H: float) -> None:
-    k = len(inv.strings)
-    unidade = min(60.0, 118.0 / k)
-    w = min(17.0, unidade * 0.43)
-    x_col = [40.0 + i * unidade for i in range(k)] if k <= 2 else [34.0 + i * unidade for i in range(k)]
+    k = len(inv.circuitos)
+    grupos = grupos_de_strings(inv)
+    w = grupos[0].w
     passo_lane = 5.0 if k <= 3 else 4.0
     lanes = [166.0 - passo_lane * i for i in range(k)]
 
@@ -123,62 +218,63 @@ def linha_inversor(d: D, m: Modelo, inv: InversorV, r: float, H: float) -> None:
     nivel_neg = [r + 42 + s_niv * i for i in range(k)]
 
     # ---------------- strings ----------------
-    fundos: list[float] = []
-    for i, s in enumerate(inv.strings):
-        x0 = x_col[i]
-        cx = x0 + w / 2
-        watt = f"{inteiro_ou(s.modulo.pmax_w)} W"
-        if resumida:
-            # M1, M2, ⋮, Mn
-            posicoes = [(0, s.m0), (1, s.m0 + 1), (3, s.m0 + s.n - 1)]
-        else:
-            posicoes = [(j, s.m0 + j) for j in range(s.n)]
-        ys = []
-        for slot, numero in posicoes:
-            y = yt - h - slot * passo
-            ys.append(y)
-            d.module(x0, y, w, h, f"M{numero}", watt)
-        if resumida:
-            d.line(cx, ys[0], cx, ys[1] + h, C_INK, 0.3)
-            d.line(cx, ys[1], cx, ys[2] + h, C_INK, 0.3, dash=[0.8, 0.8])
-            yv = yt - h - 2 * passo + h / 2
-            d.frect(cx - 1.4, yv - 1.6, 2.8, 3.2, white)
-            d.text(cx, yv - 1.0, "⋮", 3.0, "FB", C_GRY, "c")
-        else:
-            for a, b in zip(ys, ys[1:]):
-                d.line(cx, a, cx, b + h, C_INK, 0.3)
-        fundo = ys[-1]
-        fundos.append(fundo)
-        gx = x0 - 3.5  # equipotencialização das molduras
-        d.wire([(gx, yt - 1), (gx, r + 0.8)], C_PE, 0.3, dash=[1.6, 0.8])
-        for y in ys:
-            d.line(gx, y + h / 2, x0, y + h / 2, C_PE, 0.25, dash=[0.8, 0.6])
+    for i, (c, gr) in enumerate(zip(inv.circuitos, grupos)):
+        cxs = [x + w / 2 for x in gr.xs]
+        for s, x0 in zip(c.strings, gr.xs):
+            _string(d, s, x0, w, h, yt, passo, resumida, r + 0.8)
+        # Strings em paralelo: unidas no alto (+) e embaixo (−) antes de seguir para a string box.
+        topo, base = loop_topo(i), loop_base(i)
+        d.wire([(cxs[0], topo), (lanes[i], topo), (lanes[i], nivel_pos[i]), (SB_X1, nivel_pos[i])], C_DCP, 0.4)
+        d.wire([(cxs[0], base), (lanes[i], base), (lanes[i], nivel_neg[i]), (SB_X1, nivel_neg[i])], C_DCN, 0.4)
+        for j, (s, cx) in enumerate(zip(c.strings, cxs)):
+            fundo = yt - h - ((3 if resumida else s.n - 1) * passo)
+            d.wire([(cx, yt), (cx, topo)], C_DCP, 0.4)
+            d.wire([(cx, fundo), (cx, base)], C_DCN, 0.4)
+            if j > 0:
+                d.dot(cx, topo, C_DCP, 0.55)
+                d.dot(cx, base, C_DCN, 0.55)
+        watt = f"{inteiro_ou(c.strings[0].modulo.pmax_w)} W"
+        linhas = [(t[0], t[1], t[2] or inv.cor) if isinstance(t, tuple) else (t, "F", C_INK) for t in _textos_grupo(c, watt)]
+        # Um só tamanho para o bloco: o da linha que mais precisa reduzir.
+        tam = min(d.ajustar(t, 2.15, f, gr.largura_texto) for t, f, _ in linhas)
+        d.lines(gr.x_texto, yt - 2.4, linhas, tam, 2.85 * tam / 2.15, maxw=gr.largura_texto)
+    d.wire([(grupos[0].xs[0] - 3.5, r + 0.8), (204, r + 0.8), (204, r + 14)], C_PE, 0.3, dash=[1.6, 0.8])
+    _resto_da_linha(d, m, inv, r, H, k, nivel_pos, nivel_neg, tag_y)
 
-        d.wire([(cx, yt), (cx, loop_topo(i)), (lanes[i], loop_topo(i)), (lanes[i], nivel_pos[i]), (SB_X1, nivel_pos[i])], C_DCP, 0.4)
-        d.wire([(cx, fundo), (cx, loop_base(i)), (lanes[i], loop_base(i)), (lanes[i], nivel_neg[i]), (SB_X1, nivel_neg[i])], C_DCN, 0.4)
-        d.text(cx - 1.5, yt + 0.8, "+", 2.8, "FB", C_DCP, "r")
-        d.text(cx - 1.5, fundo - 2.9, "−", 2.8, "FB", C_DCN, "r")
 
-        c = s.calc
-        d.lines(
-            x0 + w + 2.5,
-            yt - 2.4,
-            [
-                (f"STRING {s.indice}", "FB", C_INK),
-                (f"→ MPPT {s.mppt}", "FB", inv.cor),
-                f"{s.n} × {watt}p",
-                num(c.get("potenciaW") and c["potenciaW"] / 1000, 2, "kWp"),
-                f"Vmp {num(c.get('vmpStcV'), 1, 'V')}",
-                f"Imp {num(c.get('impA'), 2, 'A')}",
-                f"Voc {num(c.get('vocStcV'), 1, 'V')}",
-                f"Isc {num(c.get('iscA'), 2, 'A')}",
-            ],
-            2.15,
-            2.85,
-            maxw=unidade - w - 7.0,
-        )
-    d.wire([(x_col[0] - 3.5, r + 0.8), (204, r + 0.8), (204, r + 14)], C_PE, 0.3, dash=[1.6, 0.8])
+def _string(d: D, s, x0: float, w: float, h: float, yt: float, passo: float, resumida: bool, y_pe: float) -> None:
+    """Módulos de uma string (do + no alto ao − embaixo) e a equipotencialização das molduras."""
+    cx = x0 + w / 2
+    watt = f"{inteiro_ou(s.modulo.pmax_w)} W"
+    if resumida:
+        # M1, M2, ⋮, Mn
+        posicoes = [(0, s.m0), (1, s.m0 + 1), (3, s.m0 + s.n - 1)]
+    else:
+        posicoes = [(j, s.m0 + j) for j in range(s.n)]
+    ys = []
+    for slot, numero in posicoes:
+        y = yt - h - slot * passo
+        ys.append(y)
+        d.module(x0, y, w, h, f"M{numero}", watt)
+    if resumida:
+        d.line(cx, ys[0], cx, ys[1] + h, C_INK, 0.3)
+        d.line(cx, ys[1], cx, ys[2] + h, C_INK, 0.3, dash=[0.8, 0.8])
+        yv = yt - h - 2 * passo + h / 2
+        d.frect(cx - 1.4, yv - 1.6, 2.8, 3.2, white)
+        d.text(cx, yv - 1.0, "⋮", 3.0, "FB", C_GRY, "c")
+    else:
+        for a, b in zip(ys, ys[1:]):
+            d.line(cx, a, cx, b + h, C_INK, 0.3)
+    fundo = ys[-1]
+    gx = x0 - 3.5  # equipotencialização das molduras
+    d.wire([(gx, yt - 1), (gx, y_pe)], C_PE, 0.3, dash=[1.6, 0.8])
+    for y in ys:
+        d.line(gx, y + h / 2, x0, y + h / 2, C_PE, 0.25, dash=[0.8, 0.6])
+    d.text(cx - 1.5, yt + 0.8, "+", 2.8, "FB", C_DCP, "r")
+    d.text(cx - 1.5, fundo - 2.9, "−", 2.8, "FB", C_DCN, "r")
 
+
+def _resto_da_linha(d: D, m: Modelo, inv: InversorV, r: float, H: float, k: int, nivel_pos, nivel_neg, tag_y) -> None:
     # ---------------- STRING BOX ----------------
     d.rect(SB_X0, r + 10, SB_X1 - SB_X0, 72, C_INK, 0.35, dash=TRACEJADO)
     d.line(SB_X0 + 30, r + 14, SB_X1 - 3, r + 14, C_PE, 0.9)
@@ -205,21 +301,23 @@ def linha_inversor(d: D, m: Modelo, inv: InversorV, r: float, H: float) -> None:
 
     # ---------------- INVERSOR ----------------
     d.inverter(INV_X, r + 36, INV_W, 46)
-    for i, s in enumerate(inv.strings):
+    for i, c in enumerate(inv.circuitos):
         d.dot(INV_X, nivel_pos[i], C_DCP, 0.55)
         d.dot(INV_X, nivel_neg[i], C_DCN, 0.55)
-        d.text(INV_X + 1.2, nivel_pos[i] - 0.8, f"MPPT{s.mppt} +", 1.9, "FB", C_DCP, maxw=18)
-        d.text(INV_X + 1.2, nivel_neg[i] + (0.8 if i == 0 else -0.8), f"MPPT{s.mppt} −", 1.9, "FB", C_DCN, maxw=18)
+        d.text(INV_X + 1.2, nivel_pos[i] - 0.8, f"MPPT{c.mppt} +", 1.9, "FB", C_DCP, maxw=18)
+        d.text(INV_X + 1.2, nivel_neg[i] + (0.8 if i == 0 else -0.8), f"MPPT{c.mppt} −", 1.9, "FB", C_DCN, maxw=18)
     if inv.mppts_sem_uso:
         y_meio = (nivel_pos[-1] + nivel_neg[-1]) / 2 - 0.6
         d.text(INV_X + 1.2, y_meio, f"{lista_mppts(inv.mppts_sem_uso)} – sem uso", 1.8, "FI", C_GRY, maxw=INV_W - 3)
-    saidas = inv.condutores[:2]
-    rotulos = ["L1", "L2"] if inv.ff else ["L", "N"]
-    y_saida = [r + 72, r + 64]
-    for cond, rot, y in zip(saidas, rotulos, y_saida):
+    saidas = inv.condutores
+    y_saida = y_saidas(inv, r)
+    for cond, rot, y in zip(saidas, inv.rotulos_saida, y_saida):
         d.text(INV_X + INV_W - 1.2, y + 0.7, rot, 1.9, "FB", COR_FASE[cond], "r")
     e = inv.eq
-    conexao = "monofásico (F–F)" if inv.ff else "monofásico (F–N)"
+    if inv.tri:
+        conexao = "trifásico (3F+N)" if "N" in saidas else "trifásico (3F)"
+    else:
+        conexao = "monofásico (F–F)" if inv.ff else "monofásico (F–N)"
     inv_linhas = [
         (f"{inv.rotulo}  {e.fabricante.upper()} {e.modelo.upper()}", "FB", inv.cor),
         f"{kw(e.potencia_ca_w)} – {iu(inv.res['ca'].get('tensaoV'), 'V')} – {conexao}",
@@ -235,18 +333,19 @@ def linha_inversor(d: D, m: Modelo, inv: InversorV, r: float, H: float) -> None:
     d.wire([(SB_X1 - 3, r + 14), (306, r + 14), (306, r + 30), (313, r + 30)], C_PE, 0.35)
     d.rect(QDCA_X0, r + 24, QDCA_X1 - QDCA_X0, 58, C_INK, 0.35, dash=TRACEJADO)
     d.line(313, r + 30, 368, r + 30, C_PE, 0.9)
-    q1 = d.breaker(318, y_saida[0], COR_FASE[saidas[0]])
-    if inv.ff:
-        q2 = d.breaker(318, y_saida[1], COR_FASE[saidas[1]])
-        d.line(q1[0], q2[1], q1[0], q1[1], C_INK, 0.25, dash=[1, 0.8])
-    d.text(316, r + 77.0, inv.q_ca, 2.0, "FB")
-    for x, cond, y in zip((345, 353), saidas, y_saida):
+    # Disjuntor nas fases (o neutro passa direto); polos ligados pela alavanca.
+    alavancas = [d.breaker(318, y, COR_FASE[c]) for c, y in zip(saidas, y_saida) if c != "N"]
+    if len(alavancas) > 1:
+        d.line(alavancas[0][0], alavancas[-1][1], alavancas[0][0], alavancas[0][1], C_INK, 0.25, dash=[1, 0.8])
+    d.text(316, r + (77.0 if len(saidas) <= 2 else 79.3), inv.q_ca, 2.0, "FB")
+    xs_dps = {2: (345, 353), 3: (341, 348, 355), 4: (339, 345.5, 352, 358.5)}[len(saidas)]
+    for x, cond, y in zip(xs_dps, saidas, y_saida):
         d.dps(x, y, r + 30, COR_FASE[cond], h=7, ym=r + 48)
     d.text(QDCA_X0 + 1.5, r + 26.0, "PE", 2.0, "FB", C_PE)
     qd_linhas = [(f"QDCA-{inv.numero}{m.sufixo(inv)}", "FB", C_INK), _desc_disj_ca(inv), _desc_dps_ca(inv)]
     d.lines(QDCA_X0, r + 92.3, qd_linhas, 2.15, 2.8, maxw=X_QDG_ENTRADA - QDCA_X0 - 1)
     d.lines(QDCA_X0 + 1.5, r + 20.8, [(s, "FI", C_GRY) for s in cabos_ca_txt(m, inv)], 1.9, 2.5, maxw=X_QDG_ENTRADA - QDCA_X0 - 3)
-    d.wire([(368, r + 30), (BARRAS["PE"], r + 30)], C_PE, 0.4)
+    d.wire([(368, r + 30), (barras_qdg(m)["PE"], r + 30)], C_PE, 0.4)
 
     # ---------------- identificação da linha ----------------
     largura = d.tag(32, tag_y, m.titulo_arranjo(inv), inv.cor, 2.5, 1.2)
@@ -264,13 +363,12 @@ def multifilar(d: D, m: Modelo) -> None:
     d.regiao = "multifilar"
     d.title(32, 575, "DIAGRAMA MULTIFILAR", 4.4, "sem escala")
     bases, H = alturas_linhas(m)
-    for inv, r in zip(m.inversores, bases):
+    for inv, r in zip(m.invs_folha, bases):
         linha_inversor(d, m, inv, r, H)
 
     # ---------------- QDG ----------------
     fases = m.fases_padrao
-    barras = {f: BARRAS[f] for f in fases}
-    barras["PE"] = BARRAS["PE"]
+    barras = barras_qdg(m)
     r_min = min(bases)
     y0, y1 = r_min + 20, 538.0
     existente = " (existente)" if m.ampliacao else ""
@@ -281,8 +379,8 @@ def multifilar(d: D, m: Modelo) -> None:
         d.text(x + 0.9, y0 + 2.0, f, 1.8, "FB", cor)
         d.line(x, y0, x, y0 - 14, cor, 0.4)
         d.wire([(x - 0.9, y0 - 12.4), (x, y0 - 14.6), (x + 0.9, y0 - 12.4)], cor, 0.35)
-    for inv, r in zip(m.inversores, bases):
-        for cond, y in zip(inv.condutores[:2], (r + 72, r + 64)):
+    for inv, r in zip(m.invs_folha, bases):
+        for cond, y in zip(inv.condutores, y_saidas(inv, r)):
             d.line(X_QDG_ENTRADA, y, barras[cond], y, COR_FASE[cond], 0.45)
             d.dot(barras[cond], y, COR_FASE[cond], 0.8)
         d.dot(barras["PE"], r + 30, C_PE, 0.8)
@@ -308,7 +406,7 @@ def multifilar(d: D, m: Modelo) -> None:
             f"Ponto de acoplamento {'das' if plural else 'da'}",
             f"{'gerações' if plural else 'geração'} {lista_br(rotulos)}",
             quem,
-        ],
+        ] + ([(m.outra_folha_txt(), "FB", C_INK)] if m.folhas > 1 else []),
         2.1,
         2.7,
         maxw=86,
@@ -319,7 +417,7 @@ def multifilar(d: D, m: Modelo) -> None:
     pd = m.dados.padrao
     px0, px1, py0, py1 = 444, 506, 500, 562
     d.rect(px0, py0, px1 - px0, py1 - py0, C_INK, 0.4, dash=TRACEJADO)
-    niveis = {"F1": 553.0, "F2": 546.0, "N": 539.0}
+    niveis = {"F1": 556.0, "F2": 550.0, "F3": 544.0, "N": 538.0} if "F3" in fases else {"F1": 553.0, "F2": 546.0, "N": 539.0}
     desloc = {f: 6.0 * i for i, f in enumerate(fases)}
     for f in fases:
         x = barras[f]
@@ -329,16 +427,16 @@ def multifilar(d: D, m: Modelo) -> None:
     alavancas = [d.breaker(452, niveis[f], COR_FASE[f], 7) for f in vivas]
     if len(alavancas) > 1:
         d.line(alavancas[0][0], alavancas[-1][1], alavancas[0][0], alavancas[0][1], C_INK, 0.25, dash=[1, 0.8])
-    d.text(450, 557.0, "Q0", 2.0, "FB")
+    d.text(450, 559.3 if "F3" in fases else 557.0, "Q0", 2.0, "FB")
     d.meter(472, 534, 18, 23)
     d.lines(px0, 564.6, [(f"PADRÃO DE ENTRADA{existente}", "FB", C_INK)], 2.15)
     geral = f"Q0: disj. geral {m.polos_geral()} {iu(pd.disjuntor_geral_a, 'A')}".replace("  ", " ")
-    d.lines(px0 + 1, py0 - 3.2, [geral, "Medidor bidirecional (Energisa)", f"Ligação {m.ligacao_txt().lower()} – {m.montagem_txt()}".rstrip(" –")],
+    d.lines(px0 + 1, py0 - 3.2, [geral, "Medidor bidirecional (Energisa)", f"Ligação {m.ligacao_txt(minusculo=True)} – {m.montagem_txt()}".rstrip(" –")],
             2.0, 2.6, maxw=X_REDE - px0 - 3)
     d.dot(462, niveis["N"], COR_FASE["N"], 0.7)
     d.wire([(462, niveis["N"]), (462, 480)], COR_FASE["N"], 0.4)
-    d.line(BARRAS["PE"], 480, 470, 480, C_PE, 1.1)
-    d.dot(BARRAS["PE"], 480, C_PE, 0.8)
+    d.line(barras["PE"], 480, 470, 480, C_PE, 1.1)
+    d.dot(barras["PE"], 480, C_PE, 0.8)
     d.dot(462, 480, COR_FASE["N"], 0.7)
     d.text(472, 479.2, "BEP", 2.1, "FB", C_PE)
     d.wire([(466, 480), (466, 472)], C_PE, 0.45)

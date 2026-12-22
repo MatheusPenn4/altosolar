@@ -21,8 +21,13 @@ from contrato import DadosProjeto, DocumentoPrancha, EntradaCalculo, Inversor, I
 from prancha.base import C_ACC, C_EXI
 
 TRACO = "—"
-MAX_INVERSORES = 3
-MAX_STRINGS_POR_INVERSOR = 4
+MAX_INVERSORES = 6
+INVERSORES_POR_FOLHA = 3  # acima disso a prancha sai em duas folhas
+# Multifilar: até 4 MPPTs em uso por inversor, até 3 strings em paralelo por
+# MPPT e até 6 strings por inversor (acima disso os textos das strings não cabem).
+MAX_CIRCUITOS_POR_INVERSOR = 4
+MAX_STRINGS_POR_MPPT = 3
+MAX_STRINGS_POR_INVERSOR = 6
 
 # ATENÇÃO que passa do limite escrito no quadro, mesmo sendo tolerada:
 # Imp acima da corrente máxima do MPPT (o inversor limita a corrente).
@@ -34,7 +39,7 @@ class PranchaIndisponivel(Exception):
 
     def __init__(self, tipo: str, mensagem: str) -> None:
         super().__init__(mensagem)
-        self.tipo = tipo  # "nao_suportado" (fica para a Fase 5) ou "dados_incompletos"
+        self.tipo = tipo  # "nao_suportado" (além do que o desenho comporta) ou "dados_incompletos"
         self.mensagem = mensagem
 
 
@@ -125,6 +130,19 @@ class StringV:
 
 
 @dataclass
+class CircuitoV:
+    """Um MPPT em uso: as strings ligadas a ele (em paralelo, se mais de uma) e o disjuntor CC."""
+
+    mppt: int
+    strings: list[StringV]
+    q: str
+
+    @property
+    def paralelo(self) -> bool:
+        return len(self.strings) > 1
+
+
+@dataclass
 class InversorV:
     idx: int
     rotulo: str  # INV-1
@@ -134,10 +152,18 @@ class InversorV:
     res: dict[str, Any]
     strings: list[StringV]
     mppts_sem_uso: list[int]
-    q_sb: list[str]  # disjuntor CC de cada string
+    circuitos: list[CircuitoV]  # um por MPPT em uso, com o disjuntor CC da string box
     q_ca: str  # disjuntor do QDCA
     existente: bool
     cor: Any
+
+    @property
+    def q_sb(self) -> list[str]:
+        return [c.q for c in self.circuitos]
+
+    @property
+    def paralelo(self) -> bool:
+        return any(c.paralelo for c in self.circuitos)
 
     @property
     def fases_vivas(self) -> list[str]:
@@ -151,6 +177,33 @@ class InversorV:
     @property
     def ff(self) -> bool:
         return self.eq.conexao_ca == "mono_ff"
+
+    @property
+    def tri(self) -> bool:
+        return self.eq.conexao_ca == "trifasico"
+
+    @property
+    def tipo_txt(self) -> str:
+        return "trifásico" if self.tri else "monofásico"
+
+    @property
+    def polos_ca(self) -> str:
+        """Polos do disjuntor CA (o neutro não é seccionado)."""
+        return {1: "", 2: "bipolar", 3: "tripolar"}.get(len(self.fases_vivas), "")
+
+    @property
+    def rotulos_saida(self) -> list[str]:
+        """Bornes de saída do inversor, na ordem de `condutores`."""
+        if self.tri:
+            return ["L1", "L2", "L3"] + (["N"] if "N" in self.proj.fases else [])
+        return ["L1", "L2"] if self.ff else ["L", "N"]
+
+    @property
+    def condutores_txt(self) -> str:
+        """2F+PE, F+N+PE, 3F+N+PE…"""
+        vivas = len(self.fases_vivas)
+        base = "F" if vivas == 1 else f"{vivas}F"
+        return base + ("+N" if "N" in self.proj.fases else "") + "+PE"
 
     def prot(self, campo: str) -> Optional[float]:
         return (self.res["protecoes"].get(campo) or {}).get("adotado")
@@ -181,6 +234,31 @@ class Modelo:
     resultado: dict[str, Any]
     doc: DocumentoPrancha
     inversores: list[InversorV] = field(default_factory=list)
+    folha: int = 1  # folha em desenho (1 ou 2)
+
+    @property
+    def folhas(self) -> int:
+        return 1 if len(self.inversores) <= INVERSORES_POR_FOLHA else 2
+
+    def inversores_da_folha(self, folha: int) -> list[InversorV]:
+        """Com duas folhas, os inversores se dividem ao meio (4 → 2 + 2, 5 → 3 + 2, 6 → 3 + 3)."""
+        if self.folhas == 1:
+            return list(self.inversores)
+        corte = (len(self.inversores) + 1) // 2
+        return self.inversores[:corte] if folha == 1 else self.inversores[corte:]
+
+    @property
+    def invs_folha(self) -> list[InversorV]:
+        """Inversores desenhados na folha atual (multifilar, unifilar, quadro e arranjo)."""
+        return self.inversores_da_folha(self.folha)
+
+    def outra_folha_txt(self) -> str:
+        """"INV-4 e INV-5: ver folha 02/02" (vazio com uma folha)."""
+        if self.folhas == 1:
+            return ""
+        outra = 2 if self.folha == 1 else 1
+        rot = [i.rotulo for i in self.inversores_da_folha(outra)]
+        return f"{lista_br(rot)}: ver folha {outra:02d}/{self.folhas:02d}"
 
     @property
     def dados(self) -> DadosProjeto:
@@ -196,7 +274,7 @@ class Modelo:
 
     @property
     def fases_padrao(self) -> list[str]:
-        return ["F1", "N"] if self.dados.padrao.ligacao == "monofasica" else ["F1", "F2", "N"]
+        return {"monofasica": ["F1", "N"], "trifasica": ["F1", "F2", "F3", "N"]}.get(self.dados.padrao.ligacao or "", ["F1", "F2", "N"])
 
     @property
     def previa(self) -> bool:
@@ -224,8 +302,9 @@ class Modelo:
 
     # -- textos comuns ------------------------------------------------------
 
-    def ligacao_txt(self) -> str:
+    def ligacao_txt(self, minusculo: bool = False) -> str:
         nome = {"monofasica": "Monofásica", "bifasica": "Bifásica", "trifasica": "Trifásica"}.get(self.dados.padrao.ligacao or "", TRACO)
+        nome = nome.lower() if minusculo else nome
         return f"{nome} {self.dados.padrao.tensao} V"
 
     def polos_geral(self) -> str:
@@ -267,6 +346,8 @@ class Modelo:
         return " (nova)" if feminino else " (novo)"
 
     def conexao_txt(self, inv: InversorV) -> str:
+        if inv.tri:
+            return "em " + lista_br(inv.condutores)
         ligacao = " e ".join(inv.fases_vivas) if inv.ff else f"{inv.fases_vivas[0]} e N" if inv.fases_vivas else TRACO
         return f"entre {ligacao}"
 
@@ -295,24 +376,19 @@ def montar_modelo(entrada: EntradaCalculo, resultado: dict[str, Any], doc: Docum
     # 1. O que ainda não é suportado (Fase 5).
     fase5: list[str] = []
     if len(dados.inversores) > MAX_INVERSORES:
-        fase5.append(f"mais de {MAX_INVERSORES} inversores (prancha em duas folhas)")
-    if dados.padrao.ligacao == "trifasica":
-        fase5.append("ligação trifásica")
-    if dados.padrao.montagem == "mureta":
-        fase5.append("padrão de entrada em mureta")
+        fase5.append(f"mais de {MAX_INVERSORES} inversores")
     eqs = {e.id: e for e in entrada.equipamentos.inversores if e.id}
     for i, inv in enumerate(dados.inversores):
-        e = eqs.get(inv.equipamento_id or "")
-        if e is not None and e.conexao_ca == "trifasico":
-            fase5.append(f"INV-{i + 1}: inversor trifásico")
-        if any(len(mp.strings) > 1 for mp in inv.mppts):
-            fase5.append(f"INV-{i + 1}: strings em paralelo no mesmo MPPT")
+        if sum(1 for mp in inv.mppts if mp.strings) > MAX_CIRCUITOS_POR_INVERSOR:
+            fase5.append(f"INV-{i + 1}: mais de {MAX_CIRCUITOS_POR_INVERSOR} MPPTs em uso")
+        if any(len(mp.strings) > MAX_STRINGS_POR_MPPT for mp in inv.mppts):
+            fase5.append(f"INV-{i + 1}: mais de {MAX_STRINGS_POR_MPPT} strings em paralelo no mesmo MPPT")
         if sum(len(mp.strings) for mp in inv.mppts) > MAX_STRINGS_POR_INVERSOR:
             fase5.append(f"INV-{i + 1}: mais de {MAX_STRINGS_POR_INVERSOR} strings")
     if fase5:
         raise PranchaIndisponivel(
             "nao_suportado",
-            "A prancha ainda não desenha: " + lista_br(fase5) + ". Esses casos entram na Fase 5.",
+            "A prancha não desenha: " + lista_br(fase5) + ". Fale com o suporte para ampliar o desenho.",
         )
 
     # 2. Dados mínimos para desenhar (o resto aparece como "—").
@@ -330,8 +406,20 @@ def montar_modelo(entrada: EntradaCalculo, resultado: dict[str, Any], doc: Docum
         rot = f"INV-{i + 1}"
         if not any(mp.strings for mp in inv.mppts):
             faltam.append(f"{rot}: inclua ao menos uma string")
-        if not inv.fases or not [f for f in inv.fases if f != "N"]:
+        vivas = [f for f in inv.fases if f != "N"]
+        if not vivas:
             faltam.append(f"{rot}: informe as fases de conexão")
+        else:
+            e = eqs.get(inv.equipamento_id or "")
+            permitidas = {"monofasica": {"F1", "N"}, "trifasica": {"F1", "F2", "F3", "N"}}.get(dados.padrao.ligacao or "", {"F1", "F2", "N"})
+            if not set(inv.fases) <= permitidas:
+                faltam.append(f"{rot}: fases {lista_br(sorted(set(inv.fases) - permitidas))} não existem na ligação do padrão")
+            if e is not None and e.conexao_ca == "trifasico" and sorted(vivas) != ["F1", "F2", "F3"]:
+                faltam.append(f"{rot}: inversor trifásico exige as fases F1, F2 e F3")
+            if e is not None and e.conexao_ca == "mono_ff" and len(vivas) != 2:
+                faltam.append(f"{rot}: inversor monofásico F–F deve ser ligado entre duas fases")
+            if e is not None and e.conexao_ca == "mono_fn" and (len(vivas) != 1 or "N" not in inv.fases):
+                faltam.append(f"{rot}: inversor monofásico F–N deve ser ligado entre uma fase e o neutro")
         if inv.id not in res_por_id and not any(rot in f for f in faltam):
             faltam.append(f"{rot}: não foi calculado")
     if faltam:
@@ -348,25 +436,30 @@ def montar_modelo(entrada: EntradaCalculo, resultado: dict[str, Any], doc: Docum
         e = eqs[inv.equipamento_id or ""]
         calc_strings = {s["id"]: s for mp in res["mppts"] for s in mp["strings"]}
         strings: list[StringV] = []
+        circuitos: list[CircuitoV] = []
         sem_uso: list[int] = []
         for mi, mp in enumerate(inv.mppts):
             if not mp.strings:
                 sem_uso.append(mi + 1)
+                continue
+            do_mppt: list[StringV] = []
             for s in mp.strings:
                 calc = calc_strings[s.id]
                 n = int(s.modulos_em_serie or 0)
-                strings.append(StringV(len(strings) + 1, mi + 1, n, mods[s.modulo_id or ""], calc, proximo_m))
+                do_mppt.append(StringV(len(strings) + 1, mi + 1, n, mods[s.modulo_id or ""], calc, proximo_m))
+                strings.append(do_mppt[-1])
                 proximo_m += n
+            # Strings em paralelo são unidas antes da string box: um disjuntor CC por MPPT.
+            circuitos.append(CircuitoV(mi + 1, do_mppt, f"Q{proximo_q}"))
+            proximo_q += 1
         # MPPTs do equipamento além dos descritos no projeto também ficam sem uso.
         sem_uso += list(range(len(inv.mppts) + 1, len(e.mppts) + 1))
-        q_sb = [f"Q{proximo_q + k}" for k in range(len(strings))]
-        proximo_q += len(strings)
         q_ca = f"Q{proximo_q}"
         proximo_q += 1
         existente = inv.status == "existente"
         cor = C_EXI if (existente and dados.tipo == "ampliacao") else C_ACC
         m.inversores.append(
-            InversorV(i, f"INV-{i + 1}", i + 1, inv, e, res, strings, sorted(set(sem_uso)), q_sb, q_ca, existente, cor)
+            InversorV(i, f"INV-{i + 1}", i + 1, inv, e, res, strings, sorted(set(sem_uso)), circuitos, q_ca, existente, cor)
         )
     return m
 

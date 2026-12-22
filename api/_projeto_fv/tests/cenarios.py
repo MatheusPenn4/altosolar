@@ -13,6 +13,7 @@ GROWATT_8K = "00000000-0000-4000-a000-000000000201"
 HYPONTECH = "00000000-0000-4000-a000-000000000202"
 QUATRO_MPPT = "00000000-0000-4000-a000-000000000299"  # sintético (cópia do Hypontech com 4 MPPT)
 MONO_FN = "00000000-0000-4000-a000-000000000298"  # sintético (F–N)
+TRIFASICO = "00000000-0000-4000-a000-000000000297"  # sintético (cópia do Solis 10K, trifásico 220 V)
 DAH_585 = "00000000-0000-4000-a000-000000000103"
 DAH_610 = "00000000-0000-4000-a000-000000000102"
 JINKO_470 = "00000000-0000-4000-a000-000000000101"
@@ -32,16 +33,21 @@ def equipamentos() -> dict:
     fn = copy.deepcopy(next(i for i in eq["inversores"] if i["id"] == SOLIS_7K))
     fn.update(id=MONO_FN, modelo="TESTE-FN", conexaoCa="mono_fn", tensaoCaV=127, correnteCaMaxA=31.5, potenciaCaW=4000,
               potenciaCaTensaoConexaoW=4000)
-    eq["inversores"] += [quatro, fn]
+    tri = copy.deepcopy(next(i for i in eq["inversores"] if i["id"] == SOLIS_10K))
+    tri.update(id=TRIFASICO, modelo="TESTE-TRI", conexaoCa="trifasico", tensaoCaV=220, correnteCaMaxA=29.2, potenciaCaW=10000,
+               potenciaCaTensaoConexaoW=10000)
+    eq["inversores"] += [quatro, fn, tri]
     return eq
 
 
-def inversor(eq_id: str, strings: list[Optional[int]], status: str = "novo", modulo: str = DAH_585,
+def inversor(eq_id: str, strings: list[Any], status: str = "novo", modulo: str = DAH_585,
              fases: Optional[list[str]] = None, i: int = 0, protecoes: Optional[dict] = None, cabos: Optional[dict] = None,
              distancias: Optional[dict] = None) -> dict[str, Any]:
+    # Cada item é um MPPT: None (sem uso), n (uma string) ou [n, n, …] (strings em paralelo).
     mppts = []
     for k, n in enumerate(strings):
-        mppts.append({"strings": [] if n is None else [{"id": f"s{i}-{k}", "moduloId": modulo, "modulosEmSerie": n}]})
+        ns = [] if n is None else (n if isinstance(n, list) else [n])
+        mppts.append({"strings": [{"id": f"s{i}-{k}-{j}", "moduloId": modulo, "modulosEmSerie": x} for j, x in enumerate(ns)]})
     return {
         "id": f"inv-{i}",
         "equipamentoId": eq_id,
@@ -67,8 +73,8 @@ def projeto(inversores: list[dict], tipo: str = "novo", ligacao: str = "bifasica
     for k, inv in enumerate(inversores):
         inv["id"] = f"inv-{k}"
         for mi, mp in enumerate(inv["mppts"]):
-            for s in mp["strings"]:
-                s["id"] = f"s{k}-{mi}"
+            for j, s in enumerate(mp["strings"]):
+                s["id"] = f"s{k}-{mi}-{j}"
     dados["inversores"] = inversores
     if tipo == "ampliacao":
         dados["ampliacao"]["projetoAnteriorNumero"] = "PFV-2025-0099"
@@ -132,6 +138,33 @@ def cenarios() -> dict[str, dict[str, Any]]:
     for inv_epr in (epr_a, epr_b):
         inv_epr["isolacaoCa"] = "epr_90"
     c["isolacao_epr"] = projeto([epr_a, epr_b], disjuntor=100)
+    c["paralelo_growatt"] = projeto([inversor(GROWATT_8K, [9, [9, 9]], modulo=JINKO_470)], disjuntor=63)
+    c["paralelo_3_no_mppt"] = projeto([inversor(SOLIS_10K, [[8, 8, 8], 10, None])], disjuntor=100)
+    c["paralelo_3mppt_6strings"] = projeto([inversor(QUATRO_MPPT, [[10, 10]] * 3 + [None], modulo=JINKO_470)], disjuntor=200)
+    c["paralelo_4mppt_5strings"] = projeto([inversor(QUATRO_MPPT, [[12, 12], 12, 11, 10])], disjuntor=200)
+    c["3inv_paralelo"] = projeto([inversor(GROWATT_8K, [9, [9, 9]], modulo=JINKO_470) for _ in range(3)], disjuntor=200)
+    tri = ["F1", "F2", "F3", "N"]
+    c["trifasico_1inv"] = projeto([inversor(TRIFASICO, [10, 10, 10], fases=tri)], ligacao="trifasica", disjuntor=63)
+    c["trifasico_misto"] = projeto(
+        [inversor(TRIFASICO, [10, [10, 10], None], fases=tri), inversor(SOLIS_7K, [10, 10], fases=["F1", "F3"]),
+         inversor(MONO_FN, [6, 6], fases=["F2", "N"])], ligacao="trifasica", disjuntor=125)
+    c["trifasico_3mono"] = projeto(
+        [inversor(SOLIS_7K, [10, 10], fases=f) for f in (["F1", "F2"], ["F2", "F3"], ["F1", "F3"])], ligacao="trifasica", disjuntor=125)
+    c["trifasico_sem_neutro"] = projeto(
+        [inversor(SOLIS_7K, [10, 10], status="existente", fases=["F1", "F2"]), inversor(TRIFASICO, [10, 10, 10], fases=["F1", "F2", "F3"])],
+        ligacao="trifasica", disjuntor=63, tipo="ampliacao")
+    c["mureta_aereo"] = projeto([inversor(SOLIS_7K, [10, 10])], disjuntor=63)
+    c["mureta_aereo"]["dados"]["padrao"]["montagem"] = "mureta"
+    c["mureta_subterraneo"] = projeto([inversor(TRIFASICO, [10, 10, 10], fases=tri)], ligacao="trifasica", disjuntor=63)
+    c["mureta_subterraneo"]["dados"]["padrao"].update(montagem="mureta", ramal={"tipo": "subterraneo", "bitolaFaseMm2": 16, "bitolaNeutroMm2": 16})
+    c["4inv_novo"] = projeto([inversor(SOLIS_7K, [10, 10]) for _ in range(4)], disjuntor=200)
+    c["5inv_ampliacao"] = projeto(
+        [inversor(SOLIS_7K, [10, 10], status="existente") for _ in range(3)] + [inversor(SOLIS_10K, [10, 10, 9]) for _ in range(2)],
+        tipo="ampliacao", disjuntor=225)
+    c["6inv_trifasico_misto"] = projeto(
+        [inversor(SOLIS_7K, [10, 10], fases=f, status="existente") for f in (["F1", "F2"], ["F2", "F3"], ["F1", "F3"])]
+        + [inversor(TRIFASICO, [10, [10, 10], None], fases=tri), inversor(GROWATT_8K, [9, [9, 9]], modulo=JINKO_470, fases=["F1", "F2"]),
+           inversor(MONO_FN, [6, 6], fases=["F3", "N"])], tipo="ampliacao", ligacao="trifasica", disjuntor=250)
     c["dados_faltando"] = projeto(
         [inversor(SOLIS_7K, [10, 10], protecoes={**PROTECOES, "dpsCcInKa": None, "disjuntorCaKa": None},
                   distancias={"moduloInversorM": 30, "inversorQdgM": 25})])

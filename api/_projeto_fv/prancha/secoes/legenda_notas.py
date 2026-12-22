@@ -50,6 +50,7 @@ def legenda(d: D, m: Modelo) -> None:
         d.text(x + 16, y - 0.8, t, 2.3, maxw=80)
         y -= 8.5
     y = 219.0
+    passo2 = min(8.5, 68.0 / (len(itens2) - 1))  # com F3 a lista tem um item a mais
     for k, t in itens2:
         x = 452
         if k == "eq":
@@ -61,7 +62,7 @@ def legenda(d: D, m: Modelo) -> None:
         else:
             d.line(x, y, x + 12, y, k, 0.8)
         d.text(x + 16, y - 0.8, t, 2.3, maxw=80)
-        y -= 8.5
+        y -= passo2
 
 
 # ---------------------------------------------------------------------------
@@ -128,7 +129,10 @@ def textos_notas(m: Modelo) -> list[str]:
     circuitos: dict[str, list] = {}
     for inv in novos if m.ampliacao else invs:
         a, b, pe = inv.cabo("caInversorQdcaMm2"), inv.cabo("caQdcaQdgMm2"), inv.cabo("peMm2")
-        fases = "fases" if inv.ff else "fase e neutro"
+        if inv.tri:
+            fases = "três fases e neutro" if "N" in inv.condutores else "três fases"
+        else:
+            fases = "fases" if inv.ff else "fase e neutro"
         if a == b:
             cabo = f"{fases} Cu {mm2(a)} {inv.isolacao} + PE Cu {mm2(pe)} verde-amarelo em todo o percurso (inversor – QDCA – QDG)"
         else:

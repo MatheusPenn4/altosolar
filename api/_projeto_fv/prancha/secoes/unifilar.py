@@ -39,8 +39,12 @@ def _strings_txt(inv: InversorV) -> str:
     k = len(ns)
     pot = kwp(inv.res.get("potenciaCcW"))
     if len(set(ns)) == 1:
-        return f"{k} string{'s' if k > 1 else ''} × {ns[0]} = {pot}"
-    return f"{k} strings ({' + '.join(str(n) for n in ns)}) = {pot}"
+        txt = f"{k} string{'s' if k > 1 else ''} × {ns[0]} = {pot}"
+    else:
+        txt = f"{k} strings ({' + '.join(str(n) for n in ns)}) = {pot}"
+    if inv.paralelo:
+        txt += " – " + lista_br([f"{len(c.strings)} em paralelo no MPPT{c.mppt}" for c in inv.circuitos if c.paralelo])
+    return txt
 
 
 def ramo(d: D, m: Modelo, inv: InversorV, yb: float) -> None:
@@ -53,8 +57,9 @@ def ramo(d: D, m: Modelo, inv: InversorV, yb: float) -> None:
     d.dps(160, yb, yb - 11, C_INK, h=5.5, ym=yb - 5.5)
     d.gnd(160, yb - 11, C_PE, 0.9)
     d.text(162.5, yb - 6.4, "DPS", 1.8, "F")
-    ticks(d, 173, yb, 3)
-    d.text(175, yb + 3.2, "2F+PE" if inv.ff else "F+N+PE", 1.8, "F", C_INK, "c")
+    n_ca = len(inv.condutores) + 1  # fases, neutro e PE
+    ticks(d, 173 - (0.6 if n_ca > 3 else 0), yb, n_ca, passo=1.6 if n_ca <= 3 else 1.1)
+    d.text(175, yb + 3.2, inv.condutores_txt, 1.8, "F", C_INK, "c", maxw=11)
     d.text(175, yb - 4.8, _cabo_ca(inv), 1.8, "F", C_INK, "c", maxw=11)
     d.inverter(181, yb - 9, 22, 18)
     d.text(192, yb + 11.0, inv.rotulo, 2.0, "FB", inv.cor, "c")
@@ -66,7 +71,7 @@ def ramo(d: D, m: Modelo, inv: InversorV, yb: float) -> None:
     d.dps(240, yb, yb - 11, C_INK, h=5.5, ym=yb - 5.5)
     d.gnd(240, yb - 11, C_PE, 0.9)
     d.text(242.5, yb - 6.4, "DPS", 1.8, "F")
-    n_cond = 2 * len(inv.strings)
+    n_cond = 2 * len(inv.circuitos)  # strings em paralelo chegam unidas à string box
     ticks(d, 254, yb, n_cond, passo=1.6 if n_cond <= 4 else 1.0)
     d.text(256.5, yb + 3.2, "CC", 1.8, "F", C_INK, "c")
     d.text(256.5, yb - 4.8, mm2(inv.cabo("ccMm2")), 1.8, "F", C_INK, "c", maxw=11)
@@ -93,15 +98,18 @@ def _resumo(m: Modelo) -> list[tuple[str, str]]:
     area = f"  –  área total ≈ {num(t.get('areaM2'), 1, 'm²')}" if t.get("areaM2") else ""
     qtd = " + ".join(m.descricao_modulos(invs)) + qtd_extra + area
 
-    numerais = {1: "um inversor monofásico", 2: "dois inversores monofásicos", 3: "três inversores monofásicos"}
-    grupos: dict[str, list[str]] = {}
+    numerais = {1: "um", 2: "dois", 3: "três", 4: "quatro", 5: "cinco", 6: "seis"}
+    grupos: dict[tuple[str, str], list[str]] = {}
     for inv in invs:
-        grupos.setdefault(f"{iu(inv.res['ca'].get('tensaoV'), 'V')} {m.conexao_txt(inv)}", []).append(inv.rotulo)
+        grupos.setdefault((inv.tipo_txt, f"{iu(inv.res['ca'].get('tensaoV'), 'V')} {m.conexao_txt(inv)}"), []).append(inv.rotulo)
     if len(grupos) == 1:
-        conexao_inv = f"{numerais[len(invs)]} {next(iter(grupos))}"
+        (tipo, lig), = grupos
+        n = len(invs)
+        nome = f"inversor {tipo}" if n == 1 else f"inversores {tipo}s"
+        conexao_inv = f"{numerais.get(n, str(n))} {nome} {lig}"
     else:
-        conexao_inv = "; ".join(f"{lista_br(v)}: monofásico {k}" for k, v in grupos.items())
-    conexao = f"Baixa tensão, {m.ligacao_txt().lower()} – {conexao_inv}"
+        conexao_inv = "; ".join(f"{lista_br(v)}: {tipo} {lig}" for (tipo, lig), v in grupos.items())
+    conexao = f"Baixa tensão, {m.ligacao_txt(minusculo=True)} – {conexao_inv}"
 
     classe = "Microgeração distribuída (≤ 75 kW)" if t.get("classificacao") == "microgeracao" else "Minigeração distribuída (> 75 kW)"
 
@@ -149,20 +157,22 @@ def unifilar(d: D, m: Modelo) -> None:
     d.wire([(94, y0), (94, 140)], C_PE, 0.35)
     d.gnd(94, 140, C_PE, 1.0)
     d.text(96, 137.2, "BEP", 1.9, "FB", C_PE)
-    mono = pd.ligacao == "monofasica"
-    ticks(d, 108, y0, 2 if mono else 3)
-    d.text(110, y0 + 3.2, "F + N" if mono else "2F + N", 1.9, "F", C_INK, "c")
+    n_fases = {"monofasica": 1, "trifasica": 3}.get(pd.ligacao or "", 2)
+    ticks(d, 108 - (0.6 if n_fases == 3 else 0), y0, n_fases + 1, passo=1.6 if n_fases < 3 else 1.2)
+    d.text(110, y0 + 3.2, "F + N" if n_fases == 1 else f"{n_fases}F + N", 1.9, "F", C_INK, "c")
     d.line(125, 84, 125, 212, C_INK, 1.4)
     d.text(125, 214.5, "QDG", 2.4, "FB", C_INK, "c")
     d.dot(125, y0, C_INK, 0.9)
 
-    ys, yc = posicoes_ramos(len(m.inversores))
+    ys, yc = posicoes_ramos(len(m.invs_folha))
     d.dot(125, yc, C_INK, 0.9)
     d.wire([(125, yc), (140, yc)], C_INK, 0.4)
     d.wire([(138.6, yc + 1), (140.2, yc), (138.6, yc - 1)], C_INK, 0.35)
     d.text(142, yc - 0.8, "Cargas da UC (existentes)", 2.0, "FB")
-    for inv, yb in zip(m.inversores, ys):
+    for inv, yb in zip(m.invs_folha, ys):
         ramo(d, m, inv, yb)
+    if m.folhas > 1:
+        d.text(128, 80.5, f"Também ligados ao QDG – {m.outra_folha_txt()}", 2.0, "FB", C_INK)
 
     # resumo
     d.rect(32, 16, 310, 54, C_LGR, 0.3, fill=HexColor("#F6F7F8"))

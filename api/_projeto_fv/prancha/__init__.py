@@ -19,7 +19,7 @@ from prancha.secoes.padrao import padrao
 from prancha.secoes.quadro_carimbo import carimbo, quadro
 from prancha.secoes.unifilar import unifilar
 
-VERSAO_PRANCHA = "1.2.0"
+VERSAO_PRANCHA = "1.3.0"
 
 __all__ = ["PranchaIndisponivel", "Prancha", "gerar_prancha", "VERSAO_PRANCHA", "nome_arquivo"]
 
@@ -58,25 +58,31 @@ def gerar_prancha(entrada: EntradaCalculo, documento: DocumentoPrancha, resultad
         titulo=f"Projeto UFV – {tipo} – {dados.uc.titular} – UC {dados.uc.numero_uc}",
         autor="Projeto elétrico de microgeração distribuída",
     )
-    d.regiao = "folha"
-    d.rect(25, 10, 806, 574, C_INK, 0.8)  # moldura
-    d.rect(5, 5, 831, 584, C_LGR, 0.2)  # margem de corte
-    for x1, y1, x2, y2 in DIVISORIAS:
-        d.line(x1, y1, x2, y2, C_INK, 0.4)
-    if m.previa:
-        d.text(15, 297, "PRÉVIA – SEM VALOR PARA PROTOCOLO – revisão ainda não emitida", 3.2, "FB", C_GRY, "c", rot=90)
+    for folha in range(1, m.folhas + 1):
+        # Com mais de 3 inversores a prancha sai em duas folhas completas: cada uma
+        # desenha os seus inversores e repete o que é comum (padrão, croqui, notas…).
+        if folha > 1:
+            d.nova_pagina()
+        m.folha = folha
+        d.regiao = "folha"
+        d.rect(25, 10, 806, 574, C_INK, 0.8)  # moldura
+        d.rect(5, 5, 831, 584, C_LGR, 0.2)  # margem de corte
+        for x1, y1, x2, y2 in DIVISORIAS:
+            d.line(x1, y1, x2, y2, C_INK, 0.4)
+        if m.previa:
+            d.text(15, 297, "PRÉVIA – SEM VALOR PARA PROTOCOLO – revisão ainda não emitida", 3.2, "FB", C_GRY, "c", rot=90)
 
-    multifilar(d, m)
-    unifilar(d, m)
-    legenda(d, m)
-    notas(d, m)
-    padrao(d, m)
-    croqui(d, m)
-    arranjo(d, m)
-    quadro(d, m)
-    carimbo(d, m)
+        multifilar(d, m)
+        unifilar(d, m)
+        legenda(d, m)
+        notas(d, m)
+        padrao(d, m)
+        croqui(d, m)
+        arranjo(d, m)
+        quadro(d, m)
+        carimbo(d, m)
 
     pdf = d.pdf()
     versao = f"prancha {VERSAO_PRANCHA} / motor {VERSAO_MOTOR}"
     faltas = faltas_para_emissao(m, d.registro)
-    return Prancha(pdf, hashlib.sha256(pdf).hexdigest(), 1, nome_arquivo(dados), versao, resultado, d.registro, faltas)
+    return Prancha(pdf, hashlib.sha256(pdf).hexdigest(), m.folhas, nome_arquivo(dados), versao, resultado, d.registro, faltas)

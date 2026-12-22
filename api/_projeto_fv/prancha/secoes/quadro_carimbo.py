@@ -55,7 +55,7 @@ def _chave(inv: InversorV) -> str:
 def agrupar(m: Modelo) -> list[Grupo]:
     """Inversores idênticos (mesmo equipamento, strings, proteções e cabos) dividem a coluna."""
     grupos: dict[str, Grupo] = {}
-    for inv in m.inversores:
+    for inv in m.invs_folha:
         grupos.setdefault(_chave(inv), Grupo([])).invs.append(inv)
     return list(grupos.values())
 
@@ -85,6 +85,13 @@ class Linha:
     exige_ok: bool = True
     # Valores que precisam estar preenchidos para o ✓.
     campos: tuple[str, ...] = ()
+    # Limite escrito de uma vez para todas as colunas (no lugar de juntar os de cada uma).
+    limite_todos: Optional[Callable[[list[InversorV]], str]] = None
+
+    def limite_txt(self, invs: list[InversorV]) -> str:
+        if self.limite_todos is not None:
+            return self.limite_todos(invs)
+        return _distintos([self.limite(i) for i in invs])
 
 
 def _distintos(valores: list[str]) -> str:
@@ -103,10 +110,30 @@ def _faixa(inv: InversorV, chave: str, casas: int, unidade: str) -> str:
 def _config(inv: InversorV) -> str:
     ns = [s.n for s in inv.strings]
     k = len(ns)
-    mppts = lista_br([f"MPPT{s.mppt}" for s in inv.strings])
+    if inv.paralelo:
+        mppts = ", ".join(f"{len(c.strings)} no MPPT{c.mppt}" for c in inv.circuitos)
+    else:
+        mppts = lista_br([f"MPPT{c.mppt}" for c in inv.circuitos])
     if len(set(ns)) == 1:
         return f"{k} string{'s' if k > 1 else ''} × {ns[0]} ({mppts})"
     return f"{k} strings ({' + '.join(str(n) for n in ns)}) ({mppts})"
+
+
+def _config_lim(inv: InversorV) -> str:
+    return _config_lim_todos([inv])
+
+
+def _config_lim_todos(invs: list[InversorV]) -> str:
+    paralelos = [i for i in invs if i.paralelo]
+    if not paralelos:
+        return "1 string por MPPT – sem fusível de string"
+    fus = [s.modulo.fusivel_max_a for i in paralelos for c in i.circuitos if c.paralelo for s in c.strings]
+    limite = ""
+    if fus and None not in fus:
+        limite = " (" + "/".join(inteiro_ou(v) for v in sorted(set(fus))) + " A)"
+    if len(paralelos) == len(invs):
+        return f"strings em paralelo unidas antes da string box; disjuntor CC ≤ fusível máx. do módulo{limite}"
+    return f"em paralelo: disjuntor CC ≤ fusível máx. do módulo{limite}; demais: 1 string por MPPT"
 
 
 def _vmp(inv: InversorV) -> str:
@@ -169,7 +196,7 @@ def linhas_quadro(m: Modelo) -> list[Linha]:
         )
 
     def inversor_lim(inv: InversorV) -> str:
-        return f"monofásico {iu(inv.res['ca'].get('tensaoV'), 'V')}, {m.conexao_txt(inv)}"
+        return f"{inv.tipo_txt} {iu(inv.res['ca'].get('tensaoV'), 'V')}, {m.conexao_txt(inv)}"
 
     def faixa_mppt(inv: InversorV) -> str:
         e = inv.eq
@@ -178,7 +205,7 @@ def linhas_quadro(m: Modelo) -> list[Linha]:
     return [
         Linha("Módulo", lambda i: " / ".join(f"{mo.fabricante} {mo.modelo} {inteiro_ou(mo.pmax_w)} Wp" for mo in i.modulos), modulo_lim),
         Linha("Inversor", lambda i: f"{i.eq.fabricante} {i.eq.modelo} ({kw(i.eq.potencia_ca_w)})", inversor_lim),
-        Linha("Configuração", _config, lambda i: "1 string por MPPT – sem fusível de string"),
+        Linha("Configuração", _config, _config_lim, limite_todos=_config_lim_todos),
         Linha("Potência CC / CA", lambda i: f"{kwp(i.res.get('potenciaCcW'))} / {kw(i.res.get('potenciaCaW'))}",
               lambda i: f"CC máx. {kw(i.eq.potencia_cc_max_w)}", ("potencia_cc_max",)),
         Linha("Relação CC/CA", lambda i: num(i.res.get("relacaoCcCa"), 2),
@@ -190,7 +217,8 @@ def linhas_quadro(m: Modelo) -> list[Linha]:
               faixa_mppt, ("faixa_mppt", "tensao_partida")),
         Linha("Imp por MPPT", lambda i: _mppt_val(i, "impTotalA"), lambda i: _mppt_lim(i, "imax_a"), ("mppt_corrente_imp",)),
         Linha("Isc por MPPT", lambda i: _mppt_val(i, "iscTotalA"), lambda i: _mppt_lim(i, "isc_max_a"), ("mppt_corrente_isc",)),
-        Linha("Disjuntor CC / DPS CC", _disj_cc, lambda i: "In ≥ 1,25·Isc; Vcc e Ucpv ≥ Voc frio",
+        Linha("Disjuntor CC / DPS CC", _disj_cc,
+              lambda i: "In ≥ 1,25·Isc do MPPT; Vcc e Ucpv ≥ Voc frio" if i.paralelo else "In ≥ 1,25·Isc; Vcc e Ucpv ≥ Voc frio",
               ("disjuntor_cc", "disjuntorCcVcc", "dpsCcUcpvV", "fusivel_nao_cadastrado"),
               campos=("disjuntorCcA", "disjuntorCcVcc", "dpsCcUcpvV", "dpsCcInKa", "dpsCcImaxKa")),
         Linha("Corrente CA / disjuntor CA",
@@ -199,7 +227,7 @@ def linhas_quadro(m: Modelo) -> list[Linha]:
         Linha("DPS CA", _dps_ca, lambda i: f"Classe II, Uc {iu(T.DPS_CA_UC_V, 'V')}", ("dps_ca_uc",), exige_ok=False,
               campos=("dpsCaUcV", "dpsCaInKa", "dpsCaImaxKa")),
         Linha("Condutores CA", _condutores, lambda i: f"Iz ≥ In do disjuntor (B1, {i.criterio_iz})", ("cabo_ca", "cabo_ca_iz", "cabo_pe")),
-        Linha(f"Cabo CC {_distintos([mm2(i.cabo('ccMm2')) for i in m.inversores])}", _cc_val,
+        Linha(f"Cabo CC {_distintos([mm2(i.cabo('ccMm2')) for i in m.invs_folha])}", _cc_val,
               lambda i: f"ΔV ≤ {br(p.queda_max_cc_pct, 0)} % (máx. {br(p.queda_alerta_cc_pct, 0)} %) · ρ {br(p.rho_cu, 4)} Ω·mm²/m",
               ("queda_cc",)),
         Linha("Cabo CA até o QDG", _ca_val,
@@ -242,7 +270,7 @@ def quadro(d: D, m: Modelo) -> None:
     for j, linha in enumerate(linhas):
         if j % 2 == 1:
             d.frect(x0, y - rh + 1.6, sum(larguras), rh, HexColor("#F6F7F8"))
-        celulas = [linha.parametro] + [celula_valor(m, linha, g) for g in grupos] + [_distintos([linha.limite(g.inv) for g in grupos])]
+        celulas = [linha.parametro] + [celula_valor(m, linha, g) for g in grupos] + [linha.limite_txt([g.inv for g in grupos])]
         for i, s in enumerate(celulas):
             d.text(xs[i] + 1.5, y - 2.6, s, 1.98, "FB" if i == 0 else "F", C_INK, maxw=larguras[i] - 3, minimo=1.2)
         y -= rh
@@ -253,9 +281,9 @@ def quadro(d: D, m: Modelo) -> None:
 
     p = m.dados.premissas
     coefs = _distintos([f"{br(mo.coef_voc_pct_c, 2)} %/°C" if mo.coef_voc_pct_c is not None else TRACO
-                        for inv in m.inversores for mo in inv.modulos])
+                        for inv in m.invs_folha for mo in inv.modulos])
     fontes: dict[str, list[str]] = {}
-    for inv in m.inversores:
+    for inv in m.invs_folha:
         fontes.setdefault(FONTE_TIPO.get(inv.eq.fonte_tipo, inv.eq.fonte_tipo), []).append(inv.rotulo)
     limites = "; ".join(f"limites do {lista_br(v)} conforme {k}" for k, v in fontes.items())
     texto = (
@@ -328,7 +356,7 @@ def carimbo(d: D, m: Modelo) -> None:
     data = m.doc.data_emissao
     cell(x0, yy, 86, 9, "CONTEÚDO", "Multifilar, unifilar, padrão, croqui, arranjo e dimensionamento", 1.95, "F")
     cell(x0 + 86, yy, 24, 9, "PROJETO", m.doc.codigo or TRACO, 2.0)
-    cell(x0 + 110, yy, 22, 9, "FOLHA", "01/01", 2.1)
+    cell(x0 + 110, yy, 22, 9, "FOLHA", f"{m.folha:02d}/{m.folhas:02d}", 2.1)
     cell(x0 + 132, yy, 24, 9, "FORMATO", "A1", 2.1)
     cell(x0 + 156, yy, 24, 9, "ESCALA", "Indicada", 2.1)
     cell(x0 + 180, yy, 46, 9, "DATA", data_br(data), 2.1)

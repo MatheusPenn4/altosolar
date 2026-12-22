@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import copy
+import io
 import re
 
 import pytest
+from pypdf import PdfReader
 from apoio import entrada_json
-from cenarios import DAH_585, PROTECOES, SOLIS_7K, cenarios, documento, inversor, projeto
+from cenarios import DAH_585, PROTECOES, QUATRO_MPPT, SOLIS_7K, cenarios, documento, inversor, projeto
 from checagem_prancha import fora_da_area, sobreposicoes
 
 from calculo import calcular
@@ -32,7 +34,7 @@ def test_sem_textos_sobrepostos_nem_fora_da_area(nome):
 
 
 @pytest.mark.parametrize("n", [4, 6, 9, 12, 14, 16, 18, 22])
-@pytest.mark.parametrize("n_inv", [1, 2, 3])
+@pytest.mark.parametrize("n_inv", [1, 2, 3, 4, 6])
 def test_strings_de_varios_tamanhos(n, n_inv):
     p = gerar(projeto([inversor(SOLIS_7K, [n, n]) for _ in range(n_inv)], disjuntor=200))
     assert sobreposicoes(p.registro) == []
@@ -86,23 +88,109 @@ def test_agrupa_inversores_identicos():
     assert len(c["Módulo"]) == 2  # dois Solis 7K iguais + um Hypontech
 
 
+def _com_ids(e: dict) -> dict:
+    for k, inv in enumerate(e["dados"]["inversores"]):
+        inv["id"] = f"inv-{k}"
+        for mi, mp in enumerate(inv["mppts"]):
+            for j, s in enumerate(mp["strings"]):
+                s["id"] = f"s{k}-{mi}-{j}"
+    return e
+
+
 @pytest.mark.parametrize(
-    "ajuste, trecho",
+    "montar, trecho",
     [
-        (lambda d: d["dados"]["padrao"].update(ligacao="trifasica"), "ligação trifásica"),
-        (lambda d: d["dados"]["padrao"].update(montagem="mureta"), "mureta"),
-        (lambda d: d["dados"]["inversores"].extend(copy.deepcopy(d["dados"]["inversores"][:1]) * 3), "mais de 3 inversores"),
-        (lambda d: d["dados"]["inversores"][0]["mppts"][0]["strings"].append(
-            {"id": "par", "moduloId": DAH_585, "modulosEmSerie": 10}), "strings em paralelo"),
+        (lambda: projeto([inversor(SOLIS_7K, [10, 10]) for _ in range(7)], disjuntor=400), "mais de 6 inversores"),
+        (lambda: projeto([inversor(QUATRO_MPPT, [10, 10, 10, 10, 10])]), "mais de 4 MPPTs em uso"),
+        (lambda: projeto([inversor(QUATRO_MPPT, [[10, 10, 10, 10]])]), "mais de 3 strings em paralelo no mesmo MPPT"),
+        (lambda: projeto([inversor(QUATRO_MPPT, [[10, 10], [10, 10], [10, 10], 10])]), "mais de 6 strings"),
     ],
 )
-def test_casos_da_fase_5_dao_erro_claro(ajuste, trecho):
-    e = projeto([inversor(SOLIS_7K, [10, 10])])
-    ajuste(e)
+def test_alem_do_que_o_desenho_comporta_da_erro_claro(montar, trecho):
+    with pytest.raises(PranchaIndisponivel) as ex:
+        gerar(_com_ids(montar()))
+    assert ex.value.tipo == "nao_suportado"
+    assert trecho in ex.value.mensagem
+
+
+def _textos(p, regiao=None, pagina=None):
+    return [t.conteudo for t in p.registro.textos() if (regiao is None or t.regiao == regiao) and (pagina is None or t.pagina == pagina)]
+
+
+def test_strings_em_paralelo_unidas_antes_da_string_box():
+    p = gerar(TODOS["paralelo_growatt"])
+    mf = _textos(p, "multifilar")
+    assert "STRING 1" in mf and "STRINGS 2 e 3" in mf
+    # Um disjuntor CC por MPPT (não por string): Q1 e Q2 na string box, Q3 no QDCA.
+    assert any(t.startswith("Q1/Q2: disj. CC bipolar") for t in mf)
+    assert "Q3" in mf and "Q4" not in mf
+    assert "Imp 2×13,41 A" in mf
+    uni = " ".join(_textos(p, "unifilar"))
+    assert "2 em paralelo no MPPT2" in uni
+    quadro = " ".join(_textos(p, "quadro"))
+    assert "3 strings × 9 (1 no MPPT1, 2 no MPPT2)" in quadro
+    assert "fusível máx. do módulo (25 A)" in quadro
+
+
+def test_trifasico_desenha_f3_e_disjuntor_tripolar():
+    p = gerar(TODOS["trifasico_misto"])
+    mf = _textos(p, "multifilar")
+    assert "F3" in mf and "L3" in mf
+    assert any("disj. tripolar" in t for t in mf)
+    assert any("trifásico (3F+N)" in t for t in mf)
+    assert any(t.startswith("Inversor–QDCA–QDG: 4 × Cu") for t in mf)
+    assert "Fase F3" in _textos(p, "legenda")
+    uni = _textos(p, "unifilar")
+    assert "3F+N+PE" in uni and "3F + N" in uni
+    assert any("INV-1: trifásico 220 V em F1, F2, F3 e N" in t for t in uni)
+    notas = " ".join(_textos(p, "notas"))
+    assert "três fases e neutro" in notas
+    assert any("Ligação trifásica 127/220 V" in t for t in mf)
+
+
+@pytest.mark.parametrize(
+    "fases, falta",
+    [(["F1", "F2", "N"], "inversor trifásico exige as fases F1, F2 e F3"), (["F1", "F2", "F3", "N"], "não existem na ligação do padrão")],
+)
+def test_fases_incompativeis_nao_geram(fases, falta):
+    e = TODOS["trifasico_1inv"]
+    e = copy.deepcopy(e)
+    e["dados"]["inversores"][0]["fases"] = fases
+    if "F3" in fases:
+        e["dados"]["padrao"]["ligacao"] = "bifasica"
     with pytest.raises(PranchaIndisponivel) as ex:
         gerar(e)
-    assert ex.value.tipo == "nao_suportado"
-    assert trecho in ex.value.mensagem and "Fase 5" in ex.value.mensagem
+    assert ex.value.tipo == "dados_incompletos" and falta in ex.value.mensagem
+
+
+@pytest.mark.parametrize("nome", ["mureta_aereo", "mureta_subterraneo"])
+def test_padrao_em_mureta(nome):
+    p = gerar(TODOS[nome])
+    pd = _textos(p, "padrao")
+    assert "em mureta – sem escala" in pd
+    assert "Mureta de alvenaria com a caixa de medição embutida" in pd
+    assert "Poste particular" not in pd
+    assert ("Pontalete de aço galvanizado fixado na mureta" in pd) == (nome == "mureta_aereo")
+    assert any("em mureta" in t for t in _textos(p, "multifilar"))
+
+
+@pytest.mark.parametrize("nome, por_folha", [("4inv_novo", (2, 2)), ("5inv_ampliacao", (3, 2)), ("6inv_trifasico_misto", (3, 3))])
+def test_mais_de_3_inversores_em_duas_folhas(nome, por_folha):
+    p = gerar(TODOS[nome])
+    assert p.folhas == 2
+    assert len(PdfReader(io.BytesIO(p.pdf)).pages) == 2
+    n = sum(por_folha)
+    for folha, qtd in ((1, por_folha[0]), (2, por_folha[1])):
+        mf = _textos(p, "multifilar", folha)
+        rotulos = [f"INV-{i}" for i in range(1, n + 1) if any(t.startswith(f"INV-{i}  ") for t in mf)]
+        primeiro = 1 if folha == 1 else por_folha[0] + 1
+        assert rotulos == [f"INV-{i}" for i in range(primeiro, primeiro + qtd)]
+        assert f"{folha:02d}/02" in _textos(p, "carimbo", folha)
+        outra = "02/02" if folha == 1 else "01/02"
+        assert any(t.endswith(f"ver folha {outra}") for t in mf)
+    # Numeração dos módulos contínua entre as folhas.
+    total = sum(sum(s["modulosEmSerie"] for mp in i["mppts"] for s in mp["strings"]) for i in TODOS[nome]["dados"]["inversores"])
+    assert f"M{total}" in _textos(p, "multifilar", 2) and "M1" in _textos(p, "multifilar", 1)
 
 
 def test_dados_incompletos():

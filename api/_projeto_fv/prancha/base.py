@@ -82,6 +82,7 @@ class Item:
     regiao: str
     caixa: tuple[float, float, float, float]  # x0, y0, x1, y1
     conteudo: str = ""
+    pagina: int = 1
 
 
 @dataclass
@@ -110,6 +111,7 @@ class D:
         self.c.setCreator("Alto Solar – Projeto FV")
         self.registro = Registro()
         self.regiao = "folha"
+        self.pagina = 1
         self._iniciar_pagina()
 
     def _iniciar_pagina(self) -> None:
@@ -119,6 +121,7 @@ class D:
 
     def nova_pagina(self) -> None:
         self.c.showPage()
+        self.pagina += 1
         self._iniciar_pagina()
 
     def pdf(self) -> bytes:
@@ -127,10 +130,10 @@ class D:
 
     # ---------- registro ----------
     def _forma(self, caixa) -> None:
-        self.registro.itens.append(Item("forma", self.regiao, caixa))
+        self.registro.itens.append(Item("forma", self.regiao, caixa, pagina=self.pagina))
 
     def _texto(self, caixa, s: str) -> None:
-        self.registro.itens.append(Item("texto", self.regiao, caixa, s))
+        self.registro.itens.append(Item("texto", self.regiao, caixa, s, self.pagina))
 
     # ---------- primitivas ----------
     def line(self, x1, y1, x2, y2, col=C_INK, w=0.3, dash=None):

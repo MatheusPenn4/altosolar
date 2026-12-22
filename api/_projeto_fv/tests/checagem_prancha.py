@@ -13,11 +13,13 @@ def sobreposicoes(reg: Registro) -> list[str]:
     for i, a in enumerate(textos):
         ax0, ay0, ax1, ay1 = a.caixa
         for b in textos[i + 1 :]:
+            if a.pagina != b.pagina:
+                continue
             bx0, by0, bx1, by1 = b.caixa
             dx = min(ax1, bx1) - max(ax0, bx0)
             dy = min(ay1, by1) - max(ay0, by0)
             if dx > FOLGA and dy > FOLGA:
-                problemas.append(f"[{a.regiao}] {a.conteudo!r} × [{b.regiao}] {b.conteudo!r} ({dx:.2f}×{dy:.2f} mm)")
+                problemas.append(f"[{a.regiao}{'' if a.pagina == 1 else f' f{a.pagina}'}] {a.conteudo!r} × [{b.regiao}] {b.conteudo!r} ({dx:.2f}×{dy:.2f} mm)")
     return problemas
 
 

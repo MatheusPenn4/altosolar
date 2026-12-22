@@ -75,7 +75,7 @@ def _empacotar(blocos: list[Bloco], fator: float) -> tuple[bool, float, float]:
 
 def arranjo(d: D, m: Modelo) -> None:
     d.regiao = "arranjo"
-    invs = m.inversores
+    invs = m.invs_folha
     dims = [_dim_modulo(i) for i in invs]
     total_mod = sum(sum(s.n for s in i.strings) for i in invs)
     if any(x is None for x in dims):
