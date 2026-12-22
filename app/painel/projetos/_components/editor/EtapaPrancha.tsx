@@ -6,6 +6,7 @@ import { Badge } from "@/app/painel/_components/ui/Card";
 import { Button } from "@/app/painel/_components/ui/Button";
 import { ConfirmDialog } from "@/app/painel/_components/ui/ConfirmDialog";
 import { rotuloRevisao } from "@/lib/projetoFv/codigo";
+import { CABECALHO_FALTAS, decodificarFaltas } from "@/lib/projetoFv/prancha";
 import { Secao } from "./comuns";
 
 export interface RevisaoEmitida {
@@ -47,6 +48,8 @@ export function EtapaPrancha({
   const [previaUrl, setPreviaUrl] = useState<string | null>(null);
   const [gerando, setGerando] = useState(false);
   const [erroPrevia, setErroPrevia] = useState<string | null>(null);
+  // O que sairia como "—" na última prévia: a emissão fica travada até preencher.
+  const [faltas, setFaltas] = useState<string[] | null>(null);
   const [emitindo, setEmitindo] = useState(false);
   const [erroEmissao, setErroEmissao] = useState<string[] | null>(null);
   const [confirmar, setConfirmar] = useState<{ revisao: string; erros: ErroCalculo[] } | null>(null);
@@ -74,6 +77,7 @@ export function EtapaPrancha({
         setErroPrevia(corpo?.erro ?? "Sem resposta do servidor.");
         return;
       }
+      setFaltas(decodificarFaltas(r.headers.get(CABECALHO_FALTAS)));
       const blob = await r.blob();
       setPreviaUrl(URL.createObjectURL(blob));
     } finally {
@@ -101,10 +105,15 @@ export function EtapaPrancha({
         setConfirmar({ revisao: corpo.revisao, erros: corpo.erros ?? [] });
         return;
       }
+      if (r?.status === 422 && Array.isArray(corpo?.faltas)) {
+        setFaltas(corpo.faltas);
+        return;
+      }
       if (!r?.ok) {
         setErroEmissao([corpo?.erro ?? "Sem resposta do servidor.", ...(corpo?.pendencias ?? []).slice(0, 8)]);
         return;
       }
+      setFaltas([]);
       setConfirmar(null);
       setEmitida(corpo.rotulo);
       aoEmitir();
@@ -117,7 +126,7 @@ export function EtapaPrancha({
     <div className="flex flex-col gap-4" data-testid="etapa-prancha">
       <Secao
         titulo="Prévia da prancha"
-        descricao="Gera a prancha A1 com os dados salvos, sem número de revisão e com a marca PRÉVIA. Os alertas do cálculo ficam no painel; a prancha mostra os valores e ✓ só nos itens aprovados."
+        descricao="Gera a prancha A1 com os dados salvos, sem número de revisão, com a marca PRÉVIA e a data de hoje. Os alertas do cálculo ficam no painel; a prancha mostra os valores, com ✓ nos itens que atendem o limite."
         acao={
           <Button onClick={() => void gerarPrevia()} loading={gerando} variant="outline">
             <FileText className="h-4 w-4" /> {previaUrl ? "Gerar de novo" : "Gerar prévia"}
@@ -152,6 +161,20 @@ export function EtapaPrancha({
       >
         {bloqueios > 0 && (
           <p className="text-sm text-amber-800">Resolva {bloqueios} pendência(s) nas etapas do projeto para poder emitir. A prévia já pode ser gerada.</p>
+        )}
+        {faltas && faltas.length > 0 && (
+          <div className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900" data-testid="faltas-emissao">
+            <p className="font-medium">
+              {faltas.length === 1
+                ? "Para emitir, preencha o item abaixo: ele sairia como “—” na prancha."
+                : `Para emitir, preencha os ${faltas.length} itens abaixo: eles sairiam como “—” na prancha.`}
+            </p>
+            <ul className="mt-1 list-disc pl-5 text-xs">
+              {faltas.map((f) => (
+                <li key={f}>{f}</li>
+              ))}
+            </ul>
+          </div>
         )}
         {erroEmissao && (
           <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800" data-testid="erro-emissao">

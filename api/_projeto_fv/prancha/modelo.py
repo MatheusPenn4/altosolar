@@ -5,8 +5,9 @@ textos formatados e a regra do ✓ do quadro. As seções só desenham.
 
 Regras:
   * nenhum dado técnico é inventado: valor ausente vira "—";
-  * a prancha nunca escreve "ERRO" nem "ATENÇÃO"; o ✓ só aparece quando todas
-    as verificações ligadas ao item estão OK (`Modelo.aprovado`).
+  * a prancha nunca escreve "ERRO" nem "ATENÇÃO". O ✓ aparece em todo item que
+    atende o limite, inclusive os que no painel são ATENÇÃO; ficam sem ✓ os itens
+    com ERRO e os não conferidos por falta de dado (`Modelo.aprovado`).
 """
 
 from __future__ import annotations
@@ -14,6 +15,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Optional
 
+from calculo import tabelas as T
 from calculo.motor import br, lista_br
 from contrato import DadosProjeto, DocumentoPrancha, EntradaCalculo, Inversor, InversorProjeto, Modulo
 from prancha.base import C_ACC, C_EXI
@@ -21,6 +23,10 @@ from prancha.base import C_ACC, C_EXI
 TRACO = "—"
 MAX_INVERSORES = 3
 MAX_STRINGS_POR_INVERSOR = 4
+
+# ATENÇÃO que passa do limite escrito no quadro, mesmo sendo tolerada:
+# Imp acima da corrente máxima do MPPT (o inversor limita a corrente).
+ATENCAO_FORA_DO_LIMITE = {"mppt_corrente_imp"}
 
 
 class PranchaIndisponivel(Exception):
@@ -153,6 +159,15 @@ class InversorV:
         return (self.res["cabos"].get(campo) or {}).get("adotado")
 
     @property
+    def isolacao(self) -> str:
+        """Isolação dos condutores CA como vai na prancha: "PVC 750 V" ou "EPR/HEPR 0,6/1 kV"."""
+        return T.ISOLACAO_CABO[self.proj.isolacao_ca]
+
+    @property
+    def criterio_iz(self) -> str:
+        return T.ISOLACAO_CRITERIO[self.proj.isolacao_ca]
+
+    @property
     def modulos(self) -> list[Modulo]:
         vistos: dict[str, Modulo] = {}
         for s in self.strings:
@@ -190,15 +205,21 @@ class Modelo:
     # -- regra do ✓ ---------------------------------------------------------
 
     def aprovado(self, rotulo: str, codigos: tuple[str, ...], exige_ok: bool = True) -> bool:
-        """✓ só quando nenhuma verificação do item está em erro ou atenção e,
-        com `exige_ok`, há ao menos uma verificação OK para ele."""
+        """✓ quando o item atende o limite: OK ou ATENÇÃO dentro do limite.
+
+        Sem ✓: ERRO, item não conferido por falta de dado e ATENÇÃO que passa do
+        limite escrito no quadro. Com `exige_ok`, o item precisa ter sido
+        conferido ao menos uma vez."""
         achadas = [
             v
             for v in self.resultado["verificacoes"]
             if v["codigo"] in codigos and (v["alvo"] == rotulo or v["alvo"].startswith(rotulo + " "))
         ]
-        if any(v["status"] != "ok" for v in achadas):
-            return False
+        for v in achadas:
+            if v["status"] == "erro" or not v.get("conferido", True):
+                return False
+            if v["status"] == "atencao" and v["codigo"] in ATENCAO_FORA_DO_LIMITE:
+                return False
         return bool(achadas) or not exige_ok
 
     # -- textos comuns ------------------------------------------------------

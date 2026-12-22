@@ -61,14 +61,15 @@ def test_check_so_nos_itens_aprovados_caso2():
     c = _celulas(TODOS["caso2"])
     # Colunas: [INV-1 e INV-2 existentes, INV-3 ampliação]
     assert len(c["Módulo"]) == 2
-    # Voc a 0 °C com margem de 1,7 V é ATENÇÃO nos três: sem ✓.
-    assert all(CHECK not in v for v in c["Voc da string a 0 °C"])
-    # Relação 1,67 (atenção) sem ✓; 1,17 (ok) com ✓.
-    assert c["Relação CC/CA"] == ["1,67", f"1,17  {CHECK}"]
+    # Voc a 0 °C = 548,3 V ≤ 550 V: ATENÇÃO no painel (margem pequena), mas atende o limite: ✓.
+    assert all(CHECK in v for v in c["Voc da string a 0 °C"])
+    # Relação 1,67 dentro da potência CC máx. do fabricante (atenção) e 1,17 (ok): ambas com ✓.
+    assert c["Relação CC/CA"] == [f"1,67  {CHECK}", f"1,17  {CHECK}"]
     # Cabo CA existente de 6 mm² com disjuntor de 50 A é ERRO: sem ✓; o novo tem ✓.
     assert CHECK not in c["Condutores CA"][0] and CHECK in c["Condutores CA"][1]
-    # Potência CC máx. do INV-3 não cadastrada (atenção): sem ✓.
+    # Não conferidos por falta de dado no Solis 10 kW (INV-3): potência CC máx. e tensão de partida: sem ✓.
     assert CHECK in c["Potência CC / CA"][0] and CHECK not in c["Potência CC / CA"][1]
+    assert CHECK in c["Vmp a 25 / 70 / 0 °C (célula)"][0] and CHECK not in c["Vmp a 25 / 70 / 0 °C (célula)"][1]
     # Itens descritivos nunca têm ✓.
     assert all(CHECK not in v for v in c["Módulo"] + c["Inversor"] + c["Voc da string a 25 °C"])
 
@@ -150,3 +151,93 @@ def test_pedido_e_assinatura_do_documento():
     with pytest.raises(Exception):
         DocumentoPrancha.model_validate({**documento(), "revisao": "R1"})
     assert "revisao: string|null" in assinatura_documento()
+
+
+def test_imp_acima_do_mppt_fica_sem_check():
+    # Imp acima da corrente máx. do MPPT é ATENÇÃO (o inversor limita), mas passa do limite do quadro.
+    e = projeto([inversor(SOLIS_7K, [10, 10])])
+    for mp in e["equipamentos"]["inversores"]:
+        for m in mp.get("mppts", []):
+            m["imaxA"] = 12.0
+    c = _celulas(e)
+    assert CHECK not in c["Imp por MPPT"][0]
+    assert CHECK in c["Isc por MPPT"][0]
+
+
+# -- emissão sem "—" -------------------------------------------------------------
+
+
+def _gerar(entrada: dict, revisao: str | None = None):
+    return gerar_prancha(EntradaCalculo.model_validate(entrada), DocumentoPrancha.model_validate(documento(revisao)))
+
+
+@pytest.mark.parametrize("nome", sorted(TODOS))
+def test_lista_de_faltas_cobre_todo_traco_desenhado(nome):
+    from prancha.faltas import faltas_explicitas, faltas_no_desenho
+    from prancha.modelo import montar_modelo as mm
+
+    e = EntradaCalculo.model_validate(TODOS[nome])
+    try:
+        p = gerar_prancha(e, DocumentoPrancha.model_validate(documento()))
+    except PranchaIndisponivel:
+        pytest.skip("caso não desenhado")
+    explicitas = faltas_explicitas(mm(e, p.resultado, DocumentoPrancha.model_validate(documento())))
+    no_desenho = faltas_no_desenho(p.registro)
+    # Todo "—" na folha tem uma explicação na lista com o nome do campo.
+    assert not no_desenho or explicitas, no_desenho
+    # E a lista vazia garante folha sem "—".
+    assert bool(p.faltas_emissao) == bool(no_desenho or explicitas)
+
+
+def _completo() -> dict:
+    return projeto([inversor(SOLIS_7K, [8, 8])], disjuntor=63)
+
+
+@pytest.mark.parametrize(
+    "ajuste, esperado",
+    [
+        (lambda d: d["dados"]["inversores"][0]["protecoes"].update(dpsCaImaxKa=None), "INV-1 – Proteções: DPS CA — Imax"),
+        (lambda d: d["dados"]["inversores"][0]["protecoes"].update(dpsCcInKa=None), "INV-1 – Proteções: DPS CC — In"),
+        (lambda d: d["dados"]["inversores"][0]["protecoes"].update(disjuntorCaKa=None), "capacidade de interrupção do disjuntor CA"),
+        (lambda d: next(i for i in d["equipamentos"]["inversores"] if i["id"] == SOLIS_7K).update(tensaoPartidaV=None), "tensão de partida"),
+        (lambda d: next(i for i in d["equipamentos"]["inversores"] if i["id"] == SOLIS_7K).update(potenciaCcMaxW=None), "potência CC máxima"),
+        (lambda d: d["dados"]["uc"].update(cpfCnpj=""), "CPF/CNPJ"),
+        (lambda d: d["dados"]["localizacao"].update(este=None), "coordenadas UTM"),
+        (lambda d: d["dados"]["padrao"]["aterramento"].update(hastes=None), "hastes"),
+        (lambda d: d["dados"]["padrao"]["aterramento"].update(bitolaMm2=None), "condutor de aterramento"),
+        (lambda d: d["dados"]["padrao"].update(disjuntorGeralA=None), "disjuntor geral"),
+    ],
+)
+def test_campo_vazio_trava_a_emissao(ajuste, esperado):
+    e = _completo()
+    assert _gerar(e).faltas_emissao == []
+    ajuste(e)
+    p = _gerar(e)  # a prévia continua saindo
+    assert p.pdf.startswith(b"%PDF-")
+    assert any(esperado in f for f in p.faltas_emissao), p.faltas_emissao
+
+
+def test_completo_nao_tem_traco_na_folha():
+    p = _gerar(_completo(), "R00")
+    assert p.faltas_emissao == []
+    assert not [t.conteudo for t in p.registro.textos() if "—" in t.conteudo]
+
+
+def test_data_do_carimbo_e_a_da_emissao():
+    e = _completo()
+    e["dados"]["dataProjeto"] = "2026-11-16"
+    doc = documento("R00")
+    doc["dataEmissao"] = "2027-01-05"
+    p = gerar_prancha(EntradaCalculo.model_validate(e), DocumentoPrancha.model_validate(doc))
+    textos = [t.conteudo for t in p.registro.textos() if t.regiao == "carimbo"]
+    assert "05/01/2027" in textos and "16/11/2026" not in textos
+
+
+def test_isolacao_epr_sai_na_prancha():
+    e = _completo()
+    e["dados"]["inversores"][0]["isolacaoCa"] = "epr_90"
+    textos = " | ".join(t.conteudo for t in _gerar(e).registro.textos())
+    assert "EPR/HEPR 0,6/1 kV" in textos and "PVC 750 V" not in textos.replace("PVC ou acrílico", "")
+    assert "B1, EPR/HEPR 90 °C" in textos
+    padrao = " | ".join(t.conteudo for t in _gerar(_completo()).registro.textos())
+    assert "PVC 750 V" in padrao and "B1, PVC 70 °C" in padrao

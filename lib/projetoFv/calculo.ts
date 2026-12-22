@@ -12,7 +12,7 @@
  */
 import { z } from "zod";
 import { inversorSchema, moduloSchema } from "./equipamentos";
-import { dadosProjetoSchema } from "./schema";
+import { dadosProjetoSchema, ISOLACOES_CA } from "./schema";
 
 export const entradaCalculoSchema = z.object({
   dados: dadosProjetoSchema,
@@ -39,6 +39,8 @@ export const verificacaoSchema = z.object({
   alvo: z.string(),
   titulo: z.string(),
   mensagem: z.string(),
+  /** false = não deu para conferir por falta de dado (motor 1.2.0+). */
+  conferido: z.boolean().default(true),
   valores: z.record(z.string(), z.union([z.number(), z.string(), z.null()])),
 });
 export type Verificacao = z.infer<typeof verificacaoSchema>;
@@ -99,6 +101,8 @@ export const inversorCalculadoSchema = z.object({
     correnteMaxA: num,
     tensaoV: num,
     trifasico: z.boolean(),
+    /** Ausente em resultados do motor anterior à 1.2.0 (PVC). */
+    isolacao: z.enum(ISOLACOES_CA).default("pvc_70"),
     lmaxM: numNulo,
     quedaPct: numNulo,
   }),

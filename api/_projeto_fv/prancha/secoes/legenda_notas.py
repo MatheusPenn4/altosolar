@@ -130,10 +130,10 @@ def textos_notas(m: Modelo) -> list[str]:
         a, b, pe = inv.cabo("caInversorQdcaMm2"), inv.cabo("caQdcaQdgMm2"), inv.cabo("peMm2")
         fases = "fases" if inv.ff else "fase e neutro"
         if a == b:
-            cabo = f"{fases} Cu {mm2(a)} PVC 750 V + PE Cu {mm2(pe)} verde-amarelo em todo o percurso (inversor – QDCA – QDG)"
+            cabo = f"{fases} Cu {mm2(a)} {inv.isolacao} + PE Cu {mm2(pe)} verde-amarelo em todo o percurso (inversor – QDCA – QDG)"
         else:
             cabo = (
-                f"{fases} Cu {mm2(a)} (inversor – QDCA) e Cu {mm2(b)} (QDCA – QDG), PVC 750 V, "
+                f"{fases} Cu {mm2(a)} (inversor – QDCA) e Cu {mm2(b)} (QDCA – QDG), {inv.isolacao}, "
                 f"+ PE Cu {mm2(pe)} verde-amarelo em todo o percurso"
             )
         circuitos.setdefault(cabo, []).append(inv.rotulo)

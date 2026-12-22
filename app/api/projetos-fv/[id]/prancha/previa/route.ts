@@ -8,7 +8,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import type { UltimaVerificacao } from "@/lib/projetoFv/calculo";
 import { chamarGeradorPrancha, hashEntrada, urlGeradorPrancha } from "@/lib/projetoFv/chamarMotor";
-import { ErroPrancha, STATUS_ERRO_PRANCHA, montarDocumento } from "@/lib/projetoFv/prancha";
+import { CABECALHO_FALTAS, ErroPrancha, STATUS_ERRO_PRANCHA, codificarFaltas, montarDocumento } from "@/lib/projetoFv/prancha";
 import { carregarProjetoParaCalculo, usuarioAtual } from "@/lib/projetoFv/servidor";
 
 export const runtime = "nodejs";
@@ -42,6 +42,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         "Content-Disposition": `inline; filename="PREVIA_${prancha.nomeArquivo}"`,
         "Cache-Control": "no-store",
         "X-Contagem-Erros": String(prancha.resultado.contagem.erro),
+        [CABECALHO_FALTAS]: codificarFaltas(prancha.faltasEmissao),
       },
     });
   } catch (erro) {

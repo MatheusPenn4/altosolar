@@ -57,6 +57,8 @@ export const respostaPranchaSchema = z.object({
   nomeArquivo: z.string().min(1),
   versaoGerador: z.string(),
   resultado: resultadoCalculoSchema,
+  /** Campos que sairiam como "—": a prévia sai, a emissão fica travada. */
+  faltasEmissao: z.array(z.string()),
 });
 
 export interface PranchaGerada {
@@ -67,6 +69,24 @@ export interface PranchaGerada {
   nomeArquivo: string;
   versaoGerador: string;
   resultado: ResultadoCalculo;
+  faltasEmissao: string[];
+}
+
+/** Cabeçalho HTTP com a lista de faltas da prévia (JSON codificado, só ASCII). */
+export const CABECALHO_FALTAS = "X-Faltas-Emissao";
+
+export function codificarFaltas(faltas: string[]): string {
+  return encodeURIComponent(JSON.stringify(faltas));
+}
+
+export function decodificarFaltas(valor: string | null): string[] {
+  if (!valor) return [];
+  try {
+    const lido = z.array(z.string()).safeParse(JSON.parse(decodeURIComponent(valor)));
+    return lido.success ? lido.data : [];
+  } catch {
+    return [];
+  }
 }
 
 export type TipoErroPrancha =

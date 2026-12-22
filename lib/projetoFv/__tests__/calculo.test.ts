@@ -13,7 +13,7 @@ import caso1 from "../__fixtures__/caso1-ampliacao-growatt-hypontech.json";
 import caso2 from "../__fixtures__/caso2-ampliacao-tres-solis.json";
 import { assinaturaEntradaCalculo, entradaCalculoSchema, resultadoCalculoSchema } from "../calculo";
 import { inversorDaLinha, moduloDaLinha } from "../equipamentos";
-import { assinaturaDocumentoPrancha, documentoPranchaSchema, montarDocumento, nomeArquivoRevisao } from "../prancha";
+import { assinaturaDocumentoPrancha, codificarFaltas, decodificarFaltas, documentoPranchaSchema, montarDocumento, nomeArquivoRevisao } from "../prancha";
 import type { DadosProjeto } from "../schema";
 
 const PY = join(__dirname, "..", "..", "..", "api", "_projeto_fv");
@@ -65,5 +65,20 @@ describe("contrato com o motor Python", () => {
     expect(Object.keys(saida.inversores[0].mppts[0].strings[0]).sort()).toEqual(
       Object.keys(resultadoCalculoSchema.shape.inversores.element.shape.mppts.element.shape.strings.element.shape).sort(),
     );
+  });
+});
+
+
+describe("faltas para emissão no cabeçalho da prévia", () => {
+  it("ida e volta com acentos e travessão, só ASCII no cabeçalho", () => {
+    const faltas = ["INV-1 – Proteções: DPS CA — Imax", "Padrão de entrada: nº de hastes de aterramento"];
+    const cab = codificarFaltas(faltas);
+    expect(/^[\x20-\x7e]*$/.test(cab)).toBe(true);
+    expect(decodificarFaltas(cab)).toEqual(faltas);
+  });
+  it("valor ausente ou inválido vira lista vazia", () => {
+    expect(decodificarFaltas(null)).toEqual([]);
+    expect(decodificarFaltas("%E0%A4%A")).toEqual([]);
+    expect(decodificarFaltas(encodeURIComponent('{"a":1}'))).toEqual([]);
   });
 });

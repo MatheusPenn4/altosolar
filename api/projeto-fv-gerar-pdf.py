@@ -56,5 +56,6 @@ class handler(HandlerJson):
                 "nomeArquivo": p.nome_arquivo,
                 "versaoGerador": p.versao_gerador,
                 "resultado": p.resultado,
+                "faltasEmissao": p.faltas_emissao,
             },
         )

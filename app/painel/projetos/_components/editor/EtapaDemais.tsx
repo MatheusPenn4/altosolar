@@ -27,20 +27,10 @@ export function EtapaDemais({ dados, alterar }: { dados: DadosProjeto; alterar: 
 
   return (
     <div className="flex flex-col gap-4">
-      <Secao titulo="Data e observações">
-        <div className="grid gap-4 sm:grid-cols-[14rem_1fr]">
-          <Campo label="Data do projeto" dica="Sai no carimbo da prancha.">
-            <Input
-              type="date"
-              value={dados.dataProjeto ?? ""}
-              onChange={(e) => alterar((d) => void (d.dataProjeto = e.target.value || null))}
-              className={cn(!dados.dataProjeto && "border-amber-400 bg-amber-50/60")}
-            />
-          </Campo>
-          <Campo label="Observações">
-            <TextArea value={dados.observacoes} onChange={(e) => alterar((d) => void (d.observacoes = e.target.value))} rows={3} />
-          </Campo>
-        </div>
+      <Secao titulo="Observações" descricao="A data do carimbo é a da emissão de cada revisão (na prévia, a data do dia).">
+        <Campo label="Observações">
+          <TextArea value={dados.observacoes} onChange={(e) => alterar((d) => void (d.observacoes = e.target.value))} rows={3} />
+        </Campo>
       </Secao>
 
       <Secao

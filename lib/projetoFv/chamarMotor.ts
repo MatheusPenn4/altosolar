@@ -123,6 +123,6 @@ export async function chamarGeradorPrancha(entrada: EntradaCalculo, documento: D
   if (pdf.subarray(0, 5).toString("latin1") !== "%PDF-" || createHash("sha256").update(pdf).digest("hex") !== lido.data.sha256) {
     throw new ErroPrancha("O PDF recebido do gerador está corrompido.", "formato");
   }
-  const { sha256, tamanhoBytes, folhas, nomeArquivo, versaoGerador, resultado } = lido.data;
-  return { pdf, sha256, tamanhoBytes, folhas, nomeArquivo, versaoGerador, resultado };
+  const { sha256, tamanhoBytes, folhas, nomeArquivo, versaoGerador, resultado, faltasEmissao } = lido.data;
+  return { pdf, sha256, tamanhoBytes, folhas, nomeArquivo, versaoGerador, resultado, faltasEmissao };
 }

@@ -31,7 +31,7 @@ from typing import Any, Optional
 from contrato import DadosProjeto, EntradaCalculo, Inversor, InversorProjeto, Modulo
 from calculo import tabelas as T
 
-VERSAO_MOTOR = "1.1.0"
+VERSAO_MOTOR = "1.2.0"
 
 OK, ATENCAO, ERRO = "ok", "atencao", "erro"
 _PESO = {OK: 0, ATENCAO: 1, ERRO: 2}
@@ -79,7 +79,9 @@ def lista_br(itens: list[str]) -> str:
 class Verificacoes:
     itens: list[dict[str, Any]] = field(default_factory=list)
 
-    def add(self, codigo: str, status: str, etapa: str, alvo: str, titulo: str, mensagem: str, **valores: Any) -> None:
+    def add(self, codigo: str, status: str, etapa: str, alvo: str, titulo: str, mensagem: str,
+            conferido: bool = True, **valores: Any) -> None:
+        """`conferido=False`: o item não pôde ser conferido por falta de dado."""
         self.itens.append(
             {
                 "codigo": codigo,
@@ -88,6 +90,7 @@ class Verificacoes:
                 "alvo": alvo,
                 "titulo": titulo,
                 "mensagem": mensagem,
+                "conferido": conferido,
                 "valores": {k: (r3(v) if isinstance(v, float) else v) for k, v in valores.items()},
             }
         )
@@ -279,7 +282,7 @@ class Motor:
         area = sum(s.n * (s.modulo.comprimento_mm or 0) * (s.modulo.largura_mm or 0) / 1e6 for s in strings)
         if any(s.modulo.comprimento_mm is None or s.modulo.largura_mm is None for s in strings):
             self.v.add("area_incompleta", ATENCAO, "geracao", rot, "Área do arranjo",
-                       f"{rot}: dimensões do módulo não cadastradas; a área do arranjo ficou incompleta.")
+                       f"{rot}: dimensões do módulo não cadastradas; a área do arranjo ficou incompleta.", conferido=False)
 
         self.saida_inversores.append(
             {
@@ -344,13 +347,18 @@ class Motor:
 
     # -- tensões (por string, agrupadas por inversor) -------------------------
 
-    def _agrupar(self, codigo: str, etapa: str, rot: str, titulo: str, resultados: list[tuple[StringCalc, str, str, dict]]) -> None:
-        """Uma verificação por inversor: status do pior MPPT, mensagens distintas listadas."""
+    def _agrupar(self, codigo: str, etapa: str, rot: str, titulo: str, resultados: list[tuple]) -> None:
+        """Uma verificação por inversor: status do pior MPPT, mensagens distintas listadas.
+
+        Cada resultado é (string, status, mensagem, valores[, conferido]); o item
+        só conta como conferido se todas as strings puderam ser conferidas.
+        """
         if not resultados:
             return
         pior = max(resultados, key=lambda r: _PESO[r[1]])[1]
+        conferido = all(r[4] if len(r) > 4 else True for r in resultados)
         mensagens: dict[str, list[str]] = {}
-        for s, status, msg, _ in resultados:
+        for s, status, msg, *_ in resultados:
             if status == pior:
                 mensagens.setdefault(msg, [])
                 rotulo = f"MPPT{s.mppt}"
@@ -358,7 +366,7 @@ class Motor:
                     mensagens[msg].append(rotulo)
         partes = [f"{lista_br(mppts)}: {msg}" for msg, mppts in mensagens.items()]
         valores = next(r[3] for r in resultados if r[1] == pior)
-        self.v.add(codigo, pior, etapa, rot, titulo, f"{rot} " + " ".join(partes), **valores)
+        self.v.add(codigo, pior, etapa, rot, titulo, f"{rot} " + " ".join(partes), conferido=conferido, **valores)
 
     def _verificar_tensoes(self, rot: str, strings: list[StringCalc], eq: Inversor) -> None:
         p = self.p
@@ -383,7 +391,7 @@ class Motor:
             # Voc frio × tensão máx. do sistema do módulo
             vsist = s.modulo.tensao_max_sistema_v
             if vsist is None:
-                voc_mod.append((s, ATENCAO, "tensão máxima do sistema do módulo não cadastrada; não foi possível conferir.", {}))
+                voc_mod.append((s, ATENCAO, "tensão máxima do sistema do módulo não cadastrada; não foi possível conferir.", {}, False))
             elif s.voc_frio > vsist + 1e-9:
                 voc_mod.append((s, ERRO, f"Voc a {tmin} °C = {br(s.voc_frio)} V acima da tensão máxima do sistema do módulo ({br(vsist, 0)} V).",
                                 {"vocFrioV": s.voc_frio, "tensaoMaxSistemaV": vsist}))
@@ -409,7 +417,7 @@ class Motor:
             # Vmp quente × tensão de partida
             vp = eq.tensao_partida_v
             if vp is None:
-                partida.append((s, ATENCAO, "tensão de partida do inversor não cadastrada; não foi possível conferir.", {}))
+                partida.append((s, ATENCAO, "tensão de partida do inversor não cadastrada; não foi possível conferir.", {}, False))
             elif s.vmp_quente < vp - 1e-9:
                 partida.append((s, ERRO, f"Vmp a {tcel} °C = {br(s.vmp_quente)} V abaixo da tensão de partida ({br(vp, 0)} V).",
                                 {"vmpQuenteV": s.vmp_quente, "tensaoPartidaV": vp}))
@@ -429,7 +437,7 @@ class Motor:
         pmax = eq.potencia_cc_max_w
         if pmax is None:
             self.v.add("potencia_cc_max", ATENCAO, "geracao", rot, "Potência CC máxima",
-                       f"{rot}: potência CC máxima do {nome} não cadastrada; não foi possível conferir {br(cc / 1000, 2)} kWp.")
+                       f"{rot}: potência CC máxima do {nome} não cadastrada; não foi possível conferir {br(cc / 1000, 2)} kWp.", conferido=False)
         elif cc > pmax + 1e-9:
             self.v.add("potencia_cc_max", ERRO, "geracao", rot, "Potência CC máxima",
                        f"{rot}: {br(cc / 1000, 2)} kWp acima da potência CC máxima do inversor ({br(pmax / 1000, 2)} kW).",
@@ -479,7 +487,7 @@ class Motor:
                 fus = [s.modulo.fusivel_max_a for s in mppt_strings]
                 if any(f is None for f in fus):
                     self.v.add("fusivel_nao_cadastrado", ATENCAO, "protecoes", f"{rot} MPPT{m['indice']}", "Fusível máximo do módulo",
-                               f"{rot} MPPT{m['indice']}: fusível máximo do módulo não cadastrado; não foi possível conferir o limite com strings em paralelo.")
+                               f"{rot} MPPT{m['indice']}: fusível máximo do módulo não cadastrado; não foi possível conferir o limite com strings em paralelo.", conferido=False)
                 else:
                     limites_fusivel.append(min(fus))
         req_cc = max(requeridos, default=0.0)
@@ -558,7 +566,7 @@ class Motor:
         ) if protecoes[chave]["adotado"] is None]
         if faltando:
             self.v.add("protecoes_sem_valor", ATENCAO, "protecoes", rot, "Dados dos componentes",
-                       f"{rot}: informe {lista_br(faltando)} (dado do fabricante do componente; o cálculo não sugere).")
+                       f"{rot}: informe {lista_br(faltando)} (dado do fabricante do componente; o cálculo não sugere).", conferido=False)
 
         # --- cabos
         cabos, ca = self._cabos(rot, inv, eq, strings, trifasico, tensao_ca, disj_ca)
@@ -597,10 +605,13 @@ class Motor:
                     self.v.add("queda_cc", OK, "protecoes", rot, "Queda de tensão CC", f"{txt}.", **vals)
 
         # CA inversor → QDCA: menor seção com Iz ≥ In do disjuntor e queda ≤ limite.
+        # A Iz depende da isolação escolhida para o circuito (NBR 5410, B1).
+        isol = inv.isolacao_ca
+        isol_txt = T.ISOLACAO_CURTA[isol]
         l_ca = dist.inversor_qdg_m
         sug_ca = None
         for s in T.SECOES_MM2:
-            iz_s = T.iz(s, trifasico)
+            iz_s = T.iz(s, trifasico, isol)
             if disj_ca is not None and iz_s < disj_ca - 1e-9:
                 continue
             if l_ca is not None and queda_pct(l_ca, corrente_ca, p.rho_cu, s, tensao_ca, trifasico) > p.queda_max_ca_pct + 1e-9:
@@ -618,19 +629,19 @@ class Motor:
             s = valor["adotado"]
             if s is None or disj_ca is None:
                 continue
-            iz_s = T.iz(s, trifasico)
+            iz_s = T.iz(s, trifasico, isol)
             existente = " existente" if inv.status == "existente" else ""
             if iz_s is None:
                 self.v.add("cabo_ca_iz", ATENCAO, "protecoes", rot, f"Cabo CA {trecho}",
-                           f"{rot}: seção de {br(s, 1)} mm² fora da tabela de Iz (1,5 a 35 mm²); confira manualmente.")
+                           f"{rot}: seção de {br(s, 1)} mm² fora da tabela de Iz (1,5 a 35 mm²); confira manualmente.", conferido=False)
             elif disj_ca > iz_s + 1e-9:
                 self.v.add("cabo_ca_iz", ERRO, "protecoes", rot, f"Cabo CA {trecho}",
-                           f"{rot}: disjuntor de {br(disj_ca, 0)} A maior que a Iz de {br(iz_s, 1)} A do cabo{existente} de {br(s, 0)} mm² ({trecho}). "
+                           f"{rot}: disjuntor de {br(disj_ca, 0)} A maior que a Iz de {br(iz_s, 1)} A do cabo{existente} de {br(s, 0)} mm² {isol_txt} ({trecho}). "
                            "O cabo não fica protegido: troque o cabo ou o disjuntor.",
                            disjuntorA=disj_ca, izA=iz_s, secaoMm2=s)
             else:
                 self.v.add("cabo_ca_iz", OK, "protecoes", rot, f"Cabo CA {trecho}",
-                           f"{rot}: disjuntor de {br(disj_ca, 0)} A ≤ Iz de {br(iz_s, 1)} A do cabo de {br(s, 0)} mm² ({trecho}).",
+                           f"{rot}: disjuntor de {br(disj_ca, 0)} A ≤ Iz de {br(iz_s, 1)} A do cabo de {br(s, 0)} mm² {isol_txt} ({trecho}).",
                            disjuntorA=disj_ca, izA=iz_s, secaoMm2=s)
 
         secoes = [x for x in (ca1["adotado"], ca2["adotado"]) if x is not None]
@@ -670,6 +681,7 @@ class Motor:
             "correnteMaxA": r3(corrente_ca),
             "tensaoV": tensao_ca,
             "trifasico": trifasico,
+            "isolacao": isol,
             "lmaxM": lmax_ca,
             "quedaPct": r3(queda_ca),
         }

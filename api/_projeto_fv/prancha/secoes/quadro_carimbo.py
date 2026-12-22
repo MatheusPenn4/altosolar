@@ -1,7 +1,7 @@
 """Quadro de dimensionamento e verificações; carimbo.
 
-O quadro nunca escreve "ERRO" nem "ATENÇÃO": traz os valores e o ✓ só nos itens
-aprovados (todas as verificações ligadas ao item OK). Os alertas ficam no painel.
+O quadro nunca escreve "ERRO" nem "ATENÇÃO": traz os valores e o ✓ nos itens que
+atendem o limite (veja `Modelo.aprovado`). Os alertas ficam no painel.
 """
 
 from __future__ import annotations
@@ -198,10 +198,12 @@ def linhas_quadro(m: Modelo) -> list[Linha]:
               lambda i: "disjuntor ≥ corrente máx. de saída", ("disjuntor_ca",), campos=("disjuntorCaA", "disjuntorCaKa")),
         Linha("DPS CA", _dps_ca, lambda i: f"Classe II, Uc {iu(T.DPS_CA_UC_V, 'V')}", ("dps_ca_uc",), exige_ok=False,
               campos=("dpsCaUcV", "dpsCaInKa", "dpsCaImaxKa")),
-        Linha("Condutores CA", _condutores, lambda i: "Iz ≥ In do disjuntor (B1, PVC 70 °C)", ("cabo_ca", "cabo_ca_iz", "cabo_pe")),
+        Linha("Condutores CA", _condutores, lambda i: f"Iz ≥ In do disjuntor (B1, {i.criterio_iz})", ("cabo_ca", "cabo_ca_iz", "cabo_pe")),
         Linha(f"Cabo CC {_distintos([mm2(i.cabo('ccMm2')) for i in m.inversores])}", _cc_val,
-              lambda i: f"ΔV ≤ {br(p.queda_max_cc_pct, 0)} % · ρ {br(p.rho_cu, 4)} Ω·mm²/m", ("queda_cc",)),
-        Linha("Cabo CA até o QDG", _ca_val, lambda i: f"ΔV ≤ {br(p.queda_max_ca_pct, 0)} % (inversor → QDG)", ("queda_ca",)),
+              lambda i: f"ΔV ≤ {br(p.queda_max_cc_pct, 0)} % (máx. {br(p.queda_alerta_cc_pct, 0)} %) · ρ {br(p.rho_cu, 4)} Ω·mm²/m",
+              ("queda_cc",)),
+        Linha("Cabo CA até o QDG", _ca_val,
+              lambda i: f"ΔV ≤ {br(p.queda_max_ca_pct, 0)} % (máx. {br(p.queda_alerta_ca_pct, 0)} %) · inversor → QDG", ("queda_ca",)),
         Linha("Área de módulos", lambda i: num(i.res.get("areaM2"), 1, "m²"),
               lambda i: f"Total ≈ {num(m.totais.get('areaM2'), 1, 'm²')} ({m.totais.get('modulos')} módulos)"),
     ]
@@ -259,7 +261,7 @@ def quadro(d: D, m: Modelo) -> None:
     texto = (
         f"Premissas: Tmín ambiente = {inteiro_ou(p.t_min_c)} °C; Tcél. máx = {inteiro_ou(p.t_cel_max_c)} °C; "
         f"coeficiente de Voc = {coefs} (datasheet do módulo); ρ Cu = {br(p.rho_cu, 4)} Ω·mm²/m. "
-        f"{limites[0].upper() + limites[1:]} – conferir com a plaqueta. ✓ = item conferido pelo cálculo."
+        f"{limites[0].upper() + limites[1:]} – conferir com a plaqueta. ✓ = item conferido pelo cálculo e dentro do limite."
     )
     d.para(x0, base - 3.2, texto, 272, 1.9, "FI", C_GRY, 2.45)
 
@@ -322,7 +324,8 @@ def carimbo(d: D, m: Modelo) -> None:
     cell(x0 + 110, yy, 70, 15, "REGISTRO (CFT/CREA) · TRT/ART nº", ["", ""], 2.2)
     cell(x0 + 180, yy, w_dir, 15, "ASSINATURA", "")
     yy -= 9
-    data = dados.data_projeto or m.doc.data_emissao
+    # Data da emissão da revisão (na prévia, a data do dia), nunca a salva no projeto.
+    data = m.doc.data_emissao
     cell(x0, yy, 86, 9, "CONTEÚDO", "Multifilar, unifilar, padrão, croqui, arranjo e dimensionamento", 1.95, "F")
     cell(x0 + 86, yy, 24, 9, "PROJETO", m.doc.codigo or TRACO, 2.0)
     cell(x0 + 110, yy, 22, 9, "FOLHA", "01/01", 2.1)

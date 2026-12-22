@@ -18,6 +18,13 @@ from prancha.modelo import TRACO, InversorV, Modelo, faixa_numeros, inteiro_ou, 
 Y_BAIXO, Y_ALTO = 244.0, 568.0
 H_REF = 108.0
 PASSO_MAX, ALTURA_MOD, PASSO_MIN = 8.2, 6.6, 5.0
+# Com 1 ou 2 inversores sobra altura: módulos maiores (passo, altura) para
+# ocupar melhor a área. A largura já é toda usada pelo diagrama.
+GEOMETRIA_POR_N_INV = {1: (11.0, 9.0), 2: (9.6, 7.8)}
+
+
+def _geometria_base(m: Modelo) -> tuple[float, float]:
+    return GEOMETRIA_POR_N_INV.get(len(m.inversores), (PASSO_MAX, ALTURA_MOD))
 SB_X0, SB_X1 = 172.0, 248.0
 INV_X, INV_W = 255.0, 42.0
 QDCA_X0, QDCA_X1 = 310.0, 372.0
@@ -47,8 +54,8 @@ def cabos_ca_txt(m: Modelo, inv: InversorV) -> list[str]:
     a, b, pe = inv.cabo("caInversorQdcaMm2"), inv.cabo("caQdcaQdgMm2"), inv.cabo("peMm2")
     ex = " (existente)" if (m.ampliacao and inv.existente) else ""
     if a == b:
-        return [f"Inversor–QDCA–QDG: 2 × Cu {mm2(a)} PVC 750 V{ex}", f"+ PE Cu {mm2(pe)} (eletroduto exclusivo)"]
-    return [f"Inversor–QDCA: Cu {mm2(a)} PVC 750 V{ex}", f"QDCA–QDG: Cu {mm2(b)} PVC 750 V{ex}", f"+ PE Cu {mm2(pe)}"]
+        return [f"Inversor–QDCA–QDG: 2 × Cu {mm2(a)} {inv.isolacao}{ex}", f"+ PE Cu {mm2(pe)} (eletroduto exclusivo)"]
+    return [f"Inversor–QDCA: Cu {mm2(a)} {inv.isolacao}{ex}", f"QDCA–QDG: Cu {mm2(b)} {inv.isolacao}{ex}", f"+ PE Cu {mm2(pe)}"]
 
 
 def alturas_linhas(m: Modelo) -> tuple[list[float], float]:
@@ -58,7 +65,7 @@ def alturas_linhas(m: Modelo) -> tuple[list[float], float]:
     altura = disponivel / n_inv
     # Linhas com altura de sobra: usa só o necessário (módulos no passo máximo),
     # centralizando o conjunto na faixa.
-    necessaria = max(_altura_necessaria(inv) for inv in m.inversores)
+    necessaria = max(_altura_necessaria(inv, *_geometria_base(m)) for inv in m.inversores)
     altura = min(altura, max(H_REF, necessaria))
     total = altura * n_inv
     topo = Y_ALTO - (disponivel - total) / 2
@@ -69,17 +76,18 @@ def _extra_topo(k: int) -> float:
     return 4.0 * k if k <= 2 else 3.0 * k
 
 
-def _altura_necessaria(inv: InversorV) -> float:
+def _altura_necessaria(inv: InversorV, passo_max: float = PASSO_MAX, altura_mod: float = ALTURA_MOD) -> float:
     k = len(inv.strings)
     n = max(s.n for s in inv.strings)
-    pilha = (n - 1) * PASSO_MAX + ALTURA_MOD
+    pilha = (n - 1) * passo_max + altura_mod
     return 12 + pilha + _extra_topo(k) + 2.4 + 5.2
 
 
-def _geometria_pilha(n_max: int, disponivel: float) -> tuple[float, float, bool]:
+def _geometria_pilha(n_max: int, disponivel: float, passo_max: float = PASSO_MAX,
+                     altura_mod: float = ALTURA_MOD) -> tuple[float, float, bool]:
     """(passo, altura do módulo, resumida?) para caber `n_max` módulos em `disponivel` mm."""
-    if (n_max - 1) * PASSO_MAX + ALTURA_MOD <= disponivel:
-        return PASSO_MAX, ALTURA_MOD, False
+    if (n_max - 1) * passo_max + altura_mod <= disponivel:
+        return passo_max, altura_mod, False
     passo = disponivel / (n_max - 0.2)
     if passo >= PASSO_MIN:
         return passo, passo * 0.8, False
@@ -98,7 +106,7 @@ def linha_inversor(d: D, m: Modelo, inv: InversorV, r: float, H: float) -> None:
     yb = r + 12
     yt_max = tag_y - 2.4 - _extra_topo(k)
     n_max = max(s.n for s in inv.strings)
-    passo, h, resumida = _geometria_pilha(n_max, yt_max - yb)
+    passo, h, resumida = _geometria_pilha(n_max, yt_max - yb, *_geometria_base(m))
     slots = 4 if resumida else n_max
     yt = yb + (slots - 1) * passo + h
 

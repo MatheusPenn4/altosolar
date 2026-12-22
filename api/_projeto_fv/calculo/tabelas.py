@@ -11,7 +11,20 @@ IZ_2_CONDUTORES: dict[float, float] = {
 IZ_3_CONDUTORES: dict[float, float] = {
     1.5: 15.5, 2.5: 21, 4: 28, 6: 36, 10: 50, 16: 68, 25: 89, 35: 110,
 }
+# NBR 5410, cobre, EPR/HEPR (XLPE) 90 °C, método de referência B1.
+IZ_2_CONDUTORES_EPR: dict[float, float] = {
+    1.5: 23, 2.5: 31, 4: 42, 6: 54, 10: 75, 16: 100, 25: 133, 35: 164,
+}
+IZ_3_CONDUTORES_EPR: dict[float, float] = {
+    1.5: 20, 2.5: 28, 4: 37, 6: 48, 10: 66, 16: 88, 25: 117, 35: 144,
+}
 SECOES_MM2: list[float] = sorted(IZ_2_CONDUTORES)
+
+# Isolação do circuito CA: texto curto (mensagens), texto da prancha e
+# critério do quadro.
+ISOLACAO_CURTA = {"pvc_70": "PVC", "epr_90": "EPR/HEPR"}
+ISOLACAO_CABO = {"pvc_70": "PVC 750 V", "epr_90": "EPR/HEPR 0,6/1 kV"}
+ISOLACAO_CRITERIO = {"pvc_70": "PVC 70 °C", "epr_90": "EPR/HEPR 90 °C"}
 
 # Escalas comerciais.
 DISJUNTOR_CC_A: list[float] = [16, 20, 25, 32, 40, 50, 63]  # seção 5
@@ -47,8 +60,11 @@ def proximo_comercial(valor: float, escala: list[float]) -> float | None:
     return None
 
 
-def iz(secao_mm2: float, trifasico: bool) -> float | None:
-    tabela = IZ_3_CONDUTORES if trifasico else IZ_2_CONDUTORES
+def iz(secao_mm2: float, trifasico: bool, isolacao: str = "pvc_70") -> float | None:
+    if isolacao == "epr_90":
+        tabela = IZ_3_CONDUTORES_EPR if trifasico else IZ_2_CONDUTORES_EPR
+    else:
+        tabela = IZ_3_CONDUTORES if trifasico else IZ_2_CONDUTORES
     return tabela.get(float(secao_mm2))
 
 

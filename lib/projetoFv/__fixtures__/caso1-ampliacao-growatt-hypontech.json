@@ -153,7 +153,8 @@
       "distancias": {
         "moduloInversorM": null,
         "inversorQdgM": null
-      }
+      },
+      "isolacaoCa": "pvc_70"
     },
     {
       "id": "inv-006",
@@ -207,7 +208,8 @@
       "distancias": {
         "moduloInversorM": null,
         "inversorQdgM": null
-      }
+      },
+      "isolacaoCa": "pvc_70"
     }
   ]
 }

@@ -44,6 +44,7 @@ class _Modelo(BaseModel):
 Classe = Literal["residencial", "comercial", "industrial", "rural", "poder_publico", "outra"]
 Ligacao = Literal["monofasica", "bifasica", "trifasica"]
 Fase = Literal["F1", "F2", "F3", "N"]
+IsolacaoCa = Literal["pvc_70", "epr_90"]
 Modalidade = Literal["autoconsumo_local", "autoconsumo_remoto", "geracao_compartilhada", "multiplas_ucs"]
 
 
@@ -138,6 +139,9 @@ class InversorProjeto(_Modelo):
     protecoes: ProtecoesInversor
     cabos: CabosInversor
     distancias: Distancias
+    # Isolação dos condutores do circuito CA (inversor → QDCA → QDG). Projetos
+    # salvos antes deste campo usam PVC 750 V.
+    isolacao_ca: IsolacaoCa = "pvc_70"
 
 
 class Carga(_Modelo):

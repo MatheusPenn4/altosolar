@@ -3,8 +3,16 @@
 import type { InversorCalculado, ResultadoCalculo, ValorAdotado } from "@/lib/projetoFv/calculo";
 import { formatarNumeroBR } from "@/lib/projetoFv/numero";
 import type { Catalogo } from "@/lib/projetoFv/pendencias";
-import type { CabosInversor, DadosProjeto, InversorProjeto, ProtecoesInversor } from "@/lib/projetoFv/schema";
-import { CampoNum, Secao, type Alterar } from "./comuns";
+import {
+  ISOLACOES_CA,
+  LABEL_ISOLACAO_CA,
+  type CabosInversor,
+  type DadosProjeto,
+  type InversorProjeto,
+  type IsolacaoCa,
+  type ProtecoesInversor,
+} from "@/lib/projetoFv/schema";
+import { CampoGrupo, CampoNum, Opcoes, Secao, type Alterar } from "./comuns";
 
 type CampoProtecao = { chave: keyof ProtecoesInversor; label: string; unidade: string };
 type CampoCabo = { chave: keyof CabosInversor; label: string; dica?: string };
@@ -98,6 +106,20 @@ export function EtapaProtecoes({
               ))}
             </Grupo>
             <Grupo titulo="Cabos">
+              <CampoGrupo label="Isolação dos cabos CA (fases e neutro)" className="sm:col-span-2 lg:col-span-3">
+                <div data-testid={`isolacao-ca-${idx}`}>
+                  <Opcoes<IsolacaoCa>
+                    valor={inv.isolacaoCa ?? "pvc_70"}
+                    onValor={(v) =>
+                      alterar((d) => {
+                        d.inversores[idx].isolacaoCa = v;
+                      })
+                    }
+                    opcoes={ISOLACOES_CA.map((v) => ({ valor: v, label: LABEL_ISOLACAO_CA[v] }))}
+                  />
+                </div>
+                <p className="mt-1 text-xs text-slate-500">Define a capacidade de condução (Iz) usada no cálculo, pela NBR 5410 (método B1).</p>
+              </CampoGrupo>
               {CABOS.map((c) => (
                 <CampoNum key={c.chave} label={c.label} unidade="mm²" dica={c.dica} valor={inv.cabos[c.chave]} onValor={s("cabos", c.chave)} placeholder={dicaVazio(calc?.cabos[c.chave])} />
               ))}

@@ -34,6 +34,7 @@
  "dados.inversores[].fases: array",
  "dados.inversores[].fases[]: enum(F1|F2|F3|N)",
  "dados.inversores[].id: string",
+ "dados.inversores[].isolacaoCa: enum(epr_90|pvc_70)?",
  "dados.inversores[].mppts: array",
  "dados.inversores[].mppts[].strings: array",
  "dados.inversores[].mppts[].strings[].id: string",

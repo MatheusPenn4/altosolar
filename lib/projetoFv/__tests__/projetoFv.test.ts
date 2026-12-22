@@ -219,7 +219,7 @@ describe("pendências do projeto", () => {
 
   it("projeto vazio aponta pendências em todas as etapas obrigatórias", () => {
     const etapas = new Set(pendenciasDoProjeto(dadosIniciais(), catalogo).map((x) => x.etapa));
-    expect([...etapas].sort()).toEqual(["cliente", "demais", "geracao", "localizacao", "padrao"]);
+    expect([...etapas].sort()).toEqual(["cliente", "geracao", "localizacao", "padrao"]);
   });
 
   it("detecta inversor 220 V F-F ligado entre fase e neutro e fase inexistente", () => {

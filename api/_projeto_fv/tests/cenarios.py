@@ -95,6 +95,11 @@ def cenarios() -> dict[str, dict[str, Any]]:
     c["mono_fn"] = projeto([inversor(MONO_FN, [6, 6], fases=["F1", "N"])], ligacao="monofasica", disjuntor=63)
     c["ampliacao_mista"] = projeto(
         [inversor(SOLIS_7K, [10, 10], status="existente"), inversor(MONO_FN, [6, None], fases=["F2", "N"])], tipo="ampliacao")
+    epr_a = inversor(SOLIS_7K, [10, 10], cabos={"ccMm2": 6, "caInversorQdcaMm2": 6, "caQdcaQdgMm2": 10, "peMm2": 10})
+    epr_b = inversor(GROWATT_8K, [9, 9], modulo=JINKO_470)
+    for inv_epr in (epr_a, epr_b):
+        inv_epr["isolacaoCa"] = "epr_90"
+    c["isolacao_epr"] = projeto([epr_a, epr_b], disjuntor=100)
     c["dados_faltando"] = projeto(
         [inversor(SOLIS_7K, [10, 10], protecoes={**PROTECOES, "dpsCcInKa": None, "disjuntorCaKa": None},
                   distancias={"moduloInversorM": 30, "inversorQdgM": 25})])

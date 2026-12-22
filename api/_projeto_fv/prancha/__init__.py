@@ -9,6 +9,7 @@ from typing import Any
 from calculo import VERSAO_MOTOR, calcular
 from contrato import DocumentoPrancha, EntradaCalculo
 from prancha.base import C_GRY, C_INK, C_LGR, D, Registro
+from prancha.faltas import faltas_para_emissao
 from prancha.modelo import PranchaIndisponivel, montar_modelo, nome_arquivo
 from prancha.secoes.croqui_arranjo import arranjo, croqui
 from prancha.secoes.legenda_notas import legenda, notas
@@ -17,7 +18,7 @@ from prancha.secoes.padrao import padrao
 from prancha.secoes.quadro_carimbo import carimbo, quadro
 from prancha.secoes.unifilar import unifilar
 
-VERSAO_PRANCHA = "1.0.0"
+VERSAO_PRANCHA = "1.1.0"
 
 __all__ = ["PranchaIndisponivel", "Prancha", "gerar_prancha", "VERSAO_PRANCHA", "nome_arquivo"]
 
@@ -42,6 +43,8 @@ class Prancha:
     versao_gerador: str
     resultado: dict[str, Any]
     registro: Registro
+    # O que precisa ser preenchido antes de emitir (a prévia sai com "—").
+    faltas_emissao: list[str]
 
 
 def gerar_prancha(entrada: EntradaCalculo, documento: DocumentoPrancha, resultado: dict[str, Any] | None = None) -> Prancha:
@@ -74,4 +77,5 @@ def gerar_prancha(entrada: EntradaCalculo, documento: DocumentoPrancha, resultad
 
     pdf = d.pdf()
     versao = f"prancha {VERSAO_PRANCHA} / motor {VERSAO_MOTOR}"
-    return Prancha(pdf, hashlib.sha256(pdf).hexdigest(), 1, nome_arquivo(dados), versao, resultado, d.registro)
+    faltas = faltas_para_emissao(m, d.registro)
+    return Prancha(pdf, hashlib.sha256(pdf).hexdigest(), 1, nome_arquivo(dados), versao, resultado, d.registro, faltas)

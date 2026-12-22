@@ -169,8 +169,7 @@ export function pendenciasDoProjeto(dados: DadosProjeto, catalogo: Catalogo): Pe
     });
   });
 
-  // 7. Demais dados
-  if (!dados.dataProjeto) falta("demais", "Informe a data do projeto.");
+  // 7. Demais dados (a data do carimbo é a da emissão da revisão: não é pedida aqui)
   const ben = dados.beneficiarias.itens;
   if (ben.length > 0) {
     const soma = ben.reduce((s, b) => s + (b.percentual ?? 0), 0);

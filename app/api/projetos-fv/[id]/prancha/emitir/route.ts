@@ -67,6 +67,20 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   }
 
   const verificacao: UltimaVerificacao = { verificadoEm: new Date().toISOString(), entradaSha256: hashEntrada(entrada), resultado: prancha.resultado };
+  // Revisão emitida não sai com "—": antes de qualquer confirmação, pede o que falta.
+  if (prancha.faltasEmissao.length > 0) {
+    await supabase.from("pv_projetos").update({ ultima_verificacao: verificacao }).eq("id", id);
+    return NextResponse.json(
+      {
+        erro:
+          prancha.faltasEmissao.length === 1
+            ? 'Preencha o item abaixo antes de emitir: ele sairia como "—" na prancha.'
+            : `Preencha os ${prancha.faltasEmissao.length} itens abaixo antes de emitir: eles sairiam como "—" na prancha.`,
+        faltas: prancha.faltasEmissao,
+      },
+      { status: 422 },
+    );
+  }
   const erros = prancha.resultado.verificacoes.filter((v) => v.status === "erro");
   if (erros.length > 0 && !confirmarErros) {
     await supabase.from("pv_projetos").update({ ultima_verificacao: verificacao }).eq("id", id);

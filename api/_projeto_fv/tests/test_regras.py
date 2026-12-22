@@ -346,3 +346,41 @@ def test_minigeracao_e_atencao(caso2):
     r = rodar(caso2)
     assert r["totais"]["classificacao"] == "minigeracao"
     assert status_de(r, "classificacao") == {"atencao"}
+
+
+# -- isolação do cabo CA (NBR 5410, B1) --------------------------------------------
+
+
+def test_tabela_iz_por_isolacao():
+    assert iz(6, False, "pvc_70") == 41 and iz(6, False, "epr_90") == 54
+    assert iz(10, True, "pvc_70") == 50 and iz(10, True, "epr_90") == 66
+    assert iz(6, False) == 41  # padrão: PVC
+
+
+def test_isolacao_epr_muda_a_iz_do_cabo_existente(caso2):
+    # INV-1 existente: disjuntor 50 A com cabo de 6 mm². PVC (Iz 41 A) = erro; EPR (Iz 54 A) = ok.
+    assert "erro" in status_de(rodar(caso2), "cabo_ca_iz", "INV-1")
+    caso2["dados"]["inversores"][0]["isolacaoCa"] = "epr_90"
+    r = rodar(caso2)
+    assert status_de(r, "cabo_ca_iz", "INV-1") == {"ok"}
+    assert "Iz de 54,0 A do cabo de 6 mm² EPR/HEPR" in mensagens(r, "cabo_ca_iz")
+    inv1 = r["inversores"][0]
+    assert inv1["ca"]["isolacao"] == "epr_90"
+
+
+def test_isolacao_ausente_vale_pvc(caso2):
+    for inv in caso2["dados"]["inversores"]:
+        inv.pop("isolacaoCa", None)
+    r = rodar(caso2)
+    assert all(i["ca"]["isolacao"] == "pvc_70" for i in r["inversores"])
+
+
+def test_nao_conferido_por_falta_de_dado(caso2):
+    hyp = equipamento(caso2, "inversores", ID_SOLIS10)
+    hyp["tensaoPartidaV"] = None
+    r = rodar(caso2)
+    partida = [v for v in r["verificacoes"] if v["codigo"] == "tensao_partida" and v["status"] == "atencao"]
+    assert partida and all(v["conferido"] is False for v in partida)
+    # Atenção "dentro do limite" (margem de Voc pequena) continua conferida.
+    voc = [v for v in r["verificacoes"] if v["codigo"] == "voc_inversor" and v["status"] == "atencao"]
+    assert voc and all(v["conferido"] is True for v in voc)

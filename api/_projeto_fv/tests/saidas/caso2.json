@@ -1,5 +1,5 @@
 {
-  "versaoMotor": "1.1.0",
+  "versaoMotor": "1.2.0",
   "inversores": [
     {
       "id": "inv-009",
@@ -72,6 +72,7 @@
         "correnteMaxA": 31.8,
         "tensaoV": 220.0,
         "trifasico": false,
+        "isolacao": "pvc_70",
         "lmaxM": 19.0,
         "quedaPct": null
       },
@@ -235,6 +236,7 @@
         "correnteMaxA": 31.8,
         "tensaoV": 220.0,
         "trifasico": false,
+        "isolacao": "pvc_70",
         "lmaxM": 19.0,
         "quedaPct": null
       },
@@ -405,6 +407,7 @@
         "correnteMaxA": 45.5,
         "tensaoV": 220.0,
         "trifasico": false,
+        "isolacao": "pvc_70",
         "lmaxM": 22.0,
         "quedaPct": null
       },
@@ -526,6 +529,7 @@
       "alvo": "INV-1 MPPT1",
       "titulo": "Corrente de entrada do MPPT",
       "mensagem": "INV-1 MPPT1: Imp 13,36 A ≤ 14,00 A.",
+      "conferido": true,
       "valores": {
         "impTotalA": 13.36,
         "imaxA": 14.0
@@ -538,6 +542,7 @@
       "alvo": "INV-1 MPPT1",
       "titulo": "Corrente de curto do MPPT",
       "mensagem": "INV-1 MPPT1: Isc 14,20 A ≤ 19,50 A.",
+      "conferido": true,
       "valores": {
         "iscTotalA": 14.2,
         "iscMaxA": 19.5
@@ -550,6 +555,7 @@
       "alvo": "INV-1 MPPT2",
       "titulo": "Corrente de entrada do MPPT",
       "mensagem": "INV-1 MPPT2: Imp 13,36 A ≤ 14,00 A.",
+      "conferido": true,
       "valores": {
         "impTotalA": 13.36,
         "imaxA": 14.0
@@ -562,6 +568,7 @@
       "alvo": "INV-1 MPPT2",
       "titulo": "Corrente de curto do MPPT",
       "mensagem": "INV-1 MPPT2: Isc 14,20 A ≤ 19,50 A.",
+      "conferido": true,
       "valores": {
         "iscTotalA": 14.2,
         "iscMaxA": 19.5
@@ -574,6 +581,7 @@
       "alvo": "INV-1",
       "titulo": "Voc no frio × inversor",
       "mensagem": "INV-1 MPPT1 e MPPT2: Voc a 0 °C = 548,3 V, margem de 1,7 V para os 550 V do inversor. O Voc atinge 550 V a −1,4 °C.",
+      "conferido": true,
       "valores": {
         "vocFrioV": 548.25,
         "tensaoCcMaxV": 550.0,
@@ -588,6 +596,7 @@
       "alvo": "INV-1",
       "titulo": "Voc no frio × módulo",
       "mensagem": "INV-1 MPPT1 e MPPT2: Voc a 0 °C = 548,3 V ≤ 1.500 V do módulo.",
+      "conferido": true,
       "valores": {
         "vocFrioV": 548.25,
         "tensaoMaxSistemaV": 1500.0
@@ -600,6 +609,7 @@
       "alvo": "INV-1",
       "titulo": "Faixa de MPPT",
       "mensagem": "INV-1 MPPT1 e MPPT2: Vmp 388,7 V (70 °C) a 465,4 V (0 °C), dentro da faixa de MPPT 90–500 V.",
+      "conferido": true,
       "valores": {
         "vmpQuenteV": 388.725,
         "vmpFrioV": 465.375,
@@ -614,6 +624,7 @@
       "alvo": "INV-1",
       "titulo": "Tensão de partida",
       "mensagem": "INV-1 MPPT1 e MPPT2: Vmp a 70 °C = 388,7 V ≥ partida de 90 V.",
+      "conferido": true,
       "valores": {
         "vmpQuenteV": 388.725,
         "tensaoPartidaV": 90.0
@@ -626,6 +637,7 @@
       "alvo": "INV-1",
       "titulo": "Potência CC máxima",
       "mensagem": "INV-1: 11,70 kWp ≤ 11,90 kW.",
+      "conferido": true,
       "valores": {
         "potenciaCcW": 11700.0,
         "potenciaCcMaxW": 11900.0
@@ -638,6 +650,7 @@
       "alvo": "INV-1",
       "titulo": "Relação CC/CA",
       "mensagem": "INV-1: relação CC/CA 1,67 (11,70 kWp / 7,00 kW): acima de 1,5, mas dentro da potência CC máxima admitida pelo fabricante (11,90 kW).",
+      "conferido": true,
       "valores": {
         "relacao": 1.671,
         "potenciaCcW": 11700.0,
@@ -652,6 +665,7 @@
       "alvo": "INV-1",
       "titulo": "Disjuntor CC",
       "mensagem": "INV-1: 40 A ≥ 1,25 × Isc (17,75 A).",
+      "conferido": true,
       "valores": {
         "disjuntorA": 40.0,
         "minimoA": 17.75
@@ -664,6 +678,7 @@
       "alvo": "INV-1",
       "titulo": "Tensão do disjuntor CC",
       "mensagem": "INV-1: 1.000 V ≥ Voc a 0 °C (548,3 V).",
+      "conferido": true,
       "valores": {
         "valorV": 1000.0,
         "vocFrioV": 548.25
@@ -676,6 +691,7 @@
       "alvo": "INV-1",
       "titulo": "DPS CC (Ucpv)",
       "mensagem": "INV-1: 1.000 V ≥ Voc a 0 °C (548,3 V).",
+      "conferido": true,
       "valores": {
         "valorV": 1000.0,
         "vocFrioV": 548.25
@@ -688,6 +704,7 @@
       "alvo": "INV-1",
       "titulo": "Disjuntor CA",
       "mensagem": "INV-1: 50 A ≥ corrente máxima de saída (31,8 A).",
+      "conferido": true,
       "valores": {
         "disjuntorA": 50.0,
         "correnteA": 31.8
@@ -700,6 +717,7 @@
       "alvo": "INV-1",
       "titulo": "Queda de tensão CC",
       "mensagem": "INV-1: distância módulos → inversor não informada; comprimento máximo do cabo CC de 6 mm² para 1 %: 45 m.",
+      "conferido": true,
       "valores": {
         "lmaxM": 45.0,
         "secaoMm2": 6.0
@@ -711,7 +729,8 @@
       "etapa": "protecoes",
       "alvo": "INV-1",
       "titulo": "Cabo CA inversor → QDCA",
-      "mensagem": "INV-1: disjuntor de 50 A maior que a Iz de 41,0 A do cabo existente de 6 mm² (inversor → QDCA). O cabo não fica protegido: troque o cabo ou o disjuntor.",
+      "mensagem": "INV-1: disjuntor de 50 A maior que a Iz de 41,0 A do cabo existente de 6 mm² PVC (inversor → QDCA). O cabo não fica protegido: troque o cabo ou o disjuntor.",
+      "conferido": true,
       "valores": {
         "disjuntorA": 50.0,
         "izA": 41,
@@ -724,7 +743,8 @@
       "etapa": "protecoes",
       "alvo": "INV-1",
       "titulo": "Cabo CA QDCA → QDG",
-      "mensagem": "INV-1: disjuntor de 50 A ≤ Iz de 57,0 A do cabo de 10 mm² (QDCA → QDG).",
+      "mensagem": "INV-1: disjuntor de 50 A ≤ Iz de 57,0 A do cabo de 10 mm² PVC (QDCA → QDG).",
+      "conferido": true,
       "valores": {
         "disjuntorA": 50.0,
         "izA": 57,
@@ -738,6 +758,7 @@
       "alvo": "INV-1",
       "titulo": "Queda de tensão CA",
       "mensagem": "INV-1: distância inversor → QDG não informada; comprimento máximo com 6 mm² para 2 % a 31,8 A: 19 m.",
+      "conferido": true,
       "valores": {
         "lmaxM": 19.0,
         "secaoMm2": 6.0
@@ -750,6 +771,7 @@
       "alvo": "INV-2 MPPT1",
       "titulo": "Corrente de entrada do MPPT",
       "mensagem": "INV-2 MPPT1: Imp 13,36 A ≤ 14,00 A.",
+      "conferido": true,
       "valores": {
         "impTotalA": 13.36,
         "imaxA": 14.0
@@ -762,6 +784,7 @@
       "alvo": "INV-2 MPPT1",
       "titulo": "Corrente de curto do MPPT",
       "mensagem": "INV-2 MPPT1: Isc 14,20 A ≤ 19,50 A.",
+      "conferido": true,
       "valores": {
         "iscTotalA": 14.2,
         "iscMaxA": 19.5
@@ -774,6 +797,7 @@
       "alvo": "INV-2 MPPT2",
       "titulo": "Corrente de entrada do MPPT",
       "mensagem": "INV-2 MPPT2: Imp 13,36 A ≤ 14,00 A.",
+      "conferido": true,
       "valores": {
         "impTotalA": 13.36,
         "imaxA": 14.0
@@ -786,6 +810,7 @@
       "alvo": "INV-2 MPPT2",
       "titulo": "Corrente de curto do MPPT",
       "mensagem": "INV-2 MPPT2: Isc 14,20 A ≤ 19,50 A.",
+      "conferido": true,
       "valores": {
         "iscTotalA": 14.2,
         "iscMaxA": 19.5
@@ -798,6 +823,7 @@
       "alvo": "INV-2",
       "titulo": "Voc no frio × inversor",
       "mensagem": "INV-2 MPPT1 e MPPT2: Voc a 0 °C = 548,3 V, margem de 1,7 V para os 550 V do inversor. O Voc atinge 550 V a −1,4 °C.",
+      "conferido": true,
       "valores": {
         "vocFrioV": 548.25,
         "tensaoCcMaxV": 550.0,
@@ -812,6 +838,7 @@
       "alvo": "INV-2",
       "titulo": "Voc no frio × módulo",
       "mensagem": "INV-2 MPPT1 e MPPT2: Voc a 0 °C = 548,3 V ≤ 1.500 V do módulo.",
+      "conferido": true,
       "valores": {
         "vocFrioV": 548.25,
         "tensaoMaxSistemaV": 1500.0
@@ -824,6 +851,7 @@
       "alvo": "INV-2",
       "titulo": "Faixa de MPPT",
       "mensagem": "INV-2 MPPT1 e MPPT2: Vmp 388,7 V (70 °C) a 465,4 V (0 °C), dentro da faixa de MPPT 90–500 V.",
+      "conferido": true,
       "valores": {
         "vmpQuenteV": 388.725,
         "vmpFrioV": 465.375,
@@ -838,6 +866,7 @@
       "alvo": "INV-2",
       "titulo": "Tensão de partida",
       "mensagem": "INV-2 MPPT1 e MPPT2: Vmp a 70 °C = 388,7 V ≥ partida de 90 V.",
+      "conferido": true,
       "valores": {
         "vmpQuenteV": 388.725,
         "tensaoPartidaV": 90.0
@@ -850,6 +879,7 @@
       "alvo": "INV-2",
       "titulo": "Potência CC máxima",
       "mensagem": "INV-2: 11,70 kWp ≤ 11,90 kW.",
+      "conferido": true,
       "valores": {
         "potenciaCcW": 11700.0,
         "potenciaCcMaxW": 11900.0
@@ -862,6 +892,7 @@
       "alvo": "INV-2",
       "titulo": "Relação CC/CA",
       "mensagem": "INV-2: relação CC/CA 1,67 (11,70 kWp / 7,00 kW): acima de 1,5, mas dentro da potência CC máxima admitida pelo fabricante (11,90 kW).",
+      "conferido": true,
       "valores": {
         "relacao": 1.671,
         "potenciaCcW": 11700.0,
@@ -876,6 +907,7 @@
       "alvo": "INV-2",
       "titulo": "Disjuntor CC",
       "mensagem": "INV-2: 40 A ≥ 1,25 × Isc (17,75 A).",
+      "conferido": true,
       "valores": {
         "disjuntorA": 40.0,
         "minimoA": 17.75
@@ -888,6 +920,7 @@
       "alvo": "INV-2",
       "titulo": "Tensão do disjuntor CC",
       "mensagem": "INV-2: 1.000 V ≥ Voc a 0 °C (548,3 V).",
+      "conferido": true,
       "valores": {
         "valorV": 1000.0,
         "vocFrioV": 548.25
@@ -900,6 +933,7 @@
       "alvo": "INV-2",
       "titulo": "DPS CC (Ucpv)",
       "mensagem": "INV-2: 1.000 V ≥ Voc a 0 °C (548,3 V).",
+      "conferido": true,
       "valores": {
         "valorV": 1000.0,
         "vocFrioV": 548.25
@@ -912,6 +946,7 @@
       "alvo": "INV-2",
       "titulo": "Disjuntor CA",
       "mensagem": "INV-2: 50 A ≥ corrente máxima de saída (31,8 A).",
+      "conferido": true,
       "valores": {
         "disjuntorA": 50.0,
         "correnteA": 31.8
@@ -924,6 +959,7 @@
       "alvo": "INV-2",
       "titulo": "Queda de tensão CC",
       "mensagem": "INV-2: distância módulos → inversor não informada; comprimento máximo do cabo CC de 6 mm² para 1 %: 45 m.",
+      "conferido": true,
       "valores": {
         "lmaxM": 45.0,
         "secaoMm2": 6.0
@@ -935,7 +971,8 @@
       "etapa": "protecoes",
       "alvo": "INV-2",
       "titulo": "Cabo CA inversor → QDCA",
-      "mensagem": "INV-2: disjuntor de 50 A maior que a Iz de 41,0 A do cabo existente de 6 mm² (inversor → QDCA). O cabo não fica protegido: troque o cabo ou o disjuntor.",
+      "mensagem": "INV-2: disjuntor de 50 A maior que a Iz de 41,0 A do cabo existente de 6 mm² PVC (inversor → QDCA). O cabo não fica protegido: troque o cabo ou o disjuntor.",
+      "conferido": true,
       "valores": {
         "disjuntorA": 50.0,
         "izA": 41,
@@ -948,7 +985,8 @@
       "etapa": "protecoes",
       "alvo": "INV-2",
       "titulo": "Cabo CA QDCA → QDG",
-      "mensagem": "INV-2: disjuntor de 50 A ≤ Iz de 57,0 A do cabo de 10 mm² (QDCA → QDG).",
+      "mensagem": "INV-2: disjuntor de 50 A ≤ Iz de 57,0 A do cabo de 10 mm² PVC (QDCA → QDG).",
+      "conferido": true,
       "valores": {
         "disjuntorA": 50.0,
         "izA": 57,
@@ -962,6 +1000,7 @@
       "alvo": "INV-2",
       "titulo": "Queda de tensão CA",
       "mensagem": "INV-2: distância inversor → QDG não informada; comprimento máximo com 6 mm² para 2 % a 31,8 A: 19 m.",
+      "conferido": true,
       "valores": {
         "lmaxM": 19.0,
         "secaoMm2": 6.0
@@ -974,6 +1013,7 @@
       "alvo": "INV-3 MPPT1",
       "titulo": "Corrente de entrada do MPPT",
       "mensagem": "INV-3 MPPT1: Imp 13,36 A ≤ 20,00 A.",
+      "conferido": true,
       "valores": {
         "impTotalA": 13.36,
         "imaxA": 20.0
@@ -986,6 +1026,7 @@
       "alvo": "INV-3 MPPT1",
       "titulo": "Corrente de curto do MPPT",
       "mensagem": "INV-3 MPPT1: Isc 14,20 A ≤ 25,00 A.",
+      "conferido": true,
       "valores": {
         "iscTotalA": 14.2,
         "iscMaxA": 25.0
@@ -998,6 +1039,7 @@
       "alvo": "INV-3 MPPT2",
       "titulo": "Corrente de entrada do MPPT",
       "mensagem": "INV-3 MPPT2: Imp 13,36 A ≤ 20,00 A.",
+      "conferido": true,
       "valores": {
         "impTotalA": 13.36,
         "imaxA": 20.0
@@ -1010,6 +1052,7 @@
       "alvo": "INV-3 MPPT2",
       "titulo": "Corrente de curto do MPPT",
       "mensagem": "INV-3 MPPT2: Isc 14,20 A ≤ 25,00 A.",
+      "conferido": true,
       "valores": {
         "iscTotalA": 14.2,
         "iscMaxA": 25.0
@@ -1022,6 +1065,7 @@
       "alvo": "INV-3",
       "titulo": "Voc no frio × inversor",
       "mensagem": "INV-3 MPPT1 e MPPT2: Voc a 0 °C = 548,3 V, margem de 1,7 V para os 550 V do inversor. O Voc atinge 550 V a −1,4 °C.",
+      "conferido": true,
       "valores": {
         "vocFrioV": 548.25,
         "tensaoCcMaxV": 550.0,
@@ -1036,6 +1080,7 @@
       "alvo": "INV-3",
       "titulo": "Voc no frio × módulo",
       "mensagem": "INV-3 MPPT1 e MPPT2: Voc a 0 °C = 548,3 V ≤ 1.500 V do módulo.",
+      "conferido": true,
       "valores": {
         "vocFrioV": 548.25,
         "tensaoMaxSistemaV": 1500.0
@@ -1048,6 +1093,7 @@
       "alvo": "INV-3",
       "titulo": "Faixa de MPPT",
       "mensagem": "INV-3 MPPT1 e MPPT2: Vmp 388,7 V (70 °C) a 465,4 V (0 °C), dentro da faixa de MPPT 50–500 V.",
+      "conferido": true,
       "valores": {
         "vmpQuenteV": 388.725,
         "vmpFrioV": 465.375,
@@ -1062,6 +1108,7 @@
       "alvo": "INV-3",
       "titulo": "Tensão de partida",
       "mensagem": "INV-3 MPPT1 e MPPT2: tensão de partida do inversor não cadastrada; não foi possível conferir.",
+      "conferido": false,
       "valores": {}
     },
     {
@@ -1071,6 +1118,7 @@
       "alvo": "INV-3",
       "titulo": "Potência CC máxima",
       "mensagem": "INV-3: potência CC máxima do Solis S6-GR1P10K03-NV-ND não cadastrada; não foi possível conferir 11,70 kWp.",
+      "conferido": false,
       "valores": {}
     },
     {
@@ -1080,6 +1128,7 @@
       "alvo": "INV-3",
       "titulo": "Relação CC/CA",
       "mensagem": "INV-3: relação CC/CA 1,17 (11,70 kWp / 10,00 kW).",
+      "conferido": true,
       "valores": {
         "relacao": 1.17,
         "potenciaCcW": 11700.0,
@@ -1094,6 +1143,7 @@
       "alvo": "INV-3",
       "titulo": "Disjuntor CC",
       "mensagem": "INV-3: 40 A ≥ 1,25 × Isc (17,75 A).",
+      "conferido": true,
       "valores": {
         "disjuntorA": 40.0,
         "minimoA": 17.75
@@ -1106,6 +1156,7 @@
       "alvo": "INV-3",
       "titulo": "Tensão do disjuntor CC",
       "mensagem": "INV-3: 1.000 V ≥ Voc a 0 °C (548,3 V).",
+      "conferido": true,
       "valores": {
         "valorV": 1000.0,
         "vocFrioV": 548.25
@@ -1118,6 +1169,7 @@
       "alvo": "INV-3",
       "titulo": "DPS CC (Ucpv)",
       "mensagem": "INV-3: 1.000 V ≥ Voc a 0 °C (548,3 V).",
+      "conferido": true,
       "valores": {
         "valorV": 1000.0,
         "vocFrioV": 548.25
@@ -1130,6 +1182,7 @@
       "alvo": "INV-3",
       "titulo": "Disjuntor CA",
       "mensagem": "INV-3: 50 A ≥ corrente máxima de saída (45,5 A).",
+      "conferido": true,
       "valores": {
         "disjuntorA": 50.0,
         "correnteA": 45.5
@@ -1142,6 +1195,7 @@
       "alvo": "INV-3",
       "titulo": "Queda de tensão CC",
       "mensagem": "INV-3: distância módulos → inversor não informada; comprimento máximo do cabo CC de 6 mm² para 1 %: 45 m.",
+      "conferido": true,
       "valores": {
         "lmaxM": 45.0,
         "secaoMm2": 6.0
@@ -1153,7 +1207,8 @@
       "etapa": "protecoes",
       "alvo": "INV-3",
       "titulo": "Cabo CA inversor → QDCA",
-      "mensagem": "INV-3: disjuntor de 50 A ≤ Iz de 57,0 A do cabo de 10 mm² (inversor → QDCA).",
+      "mensagem": "INV-3: disjuntor de 50 A ≤ Iz de 57,0 A do cabo de 10 mm² PVC (inversor → QDCA).",
+      "conferido": true,
       "valores": {
         "disjuntorA": 50.0,
         "izA": 57,
@@ -1166,7 +1221,8 @@
       "etapa": "protecoes",
       "alvo": "INV-3",
       "titulo": "Cabo CA QDCA → QDG",
-      "mensagem": "INV-3: disjuntor de 50 A ≤ Iz de 57,0 A do cabo de 10 mm² (QDCA → QDG).",
+      "mensagem": "INV-3: disjuntor de 50 A ≤ Iz de 57,0 A do cabo de 10 mm² PVC (QDCA → QDG).",
+      "conferido": true,
       "valores": {
         "disjuntorA": 50.0,
         "izA": 57,
@@ -1180,6 +1236,7 @@
       "alvo": "INV-3",
       "titulo": "Queda de tensão CA",
       "mensagem": "INV-3: distância inversor → QDG não informada; comprimento máximo com 10 mm² para 2 % a 45,5 A: 22 m.",
+      "conferido": true,
       "valores": {
         "lmaxM": 22.0,
         "secaoMm2": 10.0
@@ -1192,6 +1249,7 @@
       "alvo": "Geral",
       "titulo": "Corrente CA × disjuntor geral",
       "mensagem": "Fases F1 e F2: 109,1 A somados dos inversores, acima do disjuntor geral de 90 A. Avalie o aumento de carga (padrão e disjuntor geral) junto à Energisa.",
+      "conferido": true,
       "valores": {
         "correnteA": 109.1,
         "disjuntorGeralA": 90.0

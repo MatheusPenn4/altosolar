@@ -93,6 +93,14 @@ export const cabosInversorSchema = z.object({
 });
 export type CabosInversor = z.infer<typeof cabosInversorSchema>;
 
+/** Isolação dos condutores do circuito CA (inversor → QDCA → QDG); define a Iz (NBR 5410, B1). */
+export const ISOLACOES_CA = ["pvc_70", "epr_90"] as const;
+export type IsolacaoCa = (typeof ISOLACOES_CA)[number];
+export const LABEL_ISOLACAO_CA: Record<IsolacaoCa, string> = {
+  pvc_70: "PVC 750 V (70 °C)",
+  epr_90: "EPR/HEPR 0,6/1 kV (90 °C)",
+};
+
 export const inversorProjetoSchema = z.object({
   id: texto,
   equipamentoId: z.string().uuid().nullable(),
@@ -106,6 +114,8 @@ export const inversorProjetoSchema = z.object({
     moduloInversorM: numPos,
     inversorQdgM: numPos,
   }),
+  /** Projetos salvos antes deste campo usam PVC 750 V. */
+  isolacaoCa: z.enum(ISOLACOES_CA).default("pvc_70"),
 });
 export type InversorProjeto = z.infer<typeof inversorProjetoSchema>;
 
@@ -259,6 +269,7 @@ export function novoInversor(status: "existente" | "novo" = "novo"): InversorPro
     protecoes: protecoesVazias(),
     cabos: { ccMm2: null, caInversorQdcaMm2: null, caQdcaQdgMm2: null, peMm2: null },
     distancias: { moduloInversorM: null, inversorQdgM: null },
+    isolacaoCa: "pvc_70",
   };
 }
 
